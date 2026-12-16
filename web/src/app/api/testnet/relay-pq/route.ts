@@ -71,7 +71,7 @@ async function submitAndWait(
 }
 
 export async function POST(req: NextRequest) {
-  const relayerSecret = process.env.TESTNET_RELAYER_SECRET;
+  const relayerSecret = process.env.TESTNET_RELAYER_SECRET?.trim();
   if (!relayerSecret || !StrKey.isValidEd25519SecretSeed(relayerSecret)) {
     return NextResponse.json(
       { error: "Testnet gasless relayer is not configured on this environment." },
@@ -153,8 +153,18 @@ export async function POST(req: NextRequest) {
         subId: subId.toString(),
         wAddress,
         label: cleanLabel,
-        registerTx: regTx,
-        depositTx: depTx,
+        registerTx: {
+          hash: regTx.hash,
+          ledger: regTx.ledger,
+          minResourceFeeStroops: String(regTx.minResourceFeeStroops),
+          explorerUrl: regTx.explorerUrl,
+        },
+        depositTx: {
+          hash: depTx.hash,
+          ledger: depTx.ledger,
+          minResourceFeeStroops: String(depTx.minResourceFeeStroops),
+          explorerUrl: depTx.explorerUrl,
+        },
         withdrawPrep: {
           to: relayer.publicKey(),
           amountStroops: WITHDRAW_STROOPS.toString(),
@@ -185,8 +195,13 @@ export async function POST(req: NextRequest) {
       ]);
 
       return NextResponse.json({
-        withdrawTx: wdTx,
-        remainingBalanceStroops: wdTx.retval?.toString() ?? "5000000",
+        withdrawTx: {
+          hash: wdTx.hash,
+          ledger: wdTx.ledger,
+          minResourceFeeStroops: String(wdTx.minResourceFeeStroops),
+          explorerUrl: wdTx.explorerUrl,
+        },
+        remainingBalanceStroops: wdTx.retval != null ? String(wdTx.retval) : "5000000",
       });
     }
 
