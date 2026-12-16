@@ -1,0 +1,173 @@
+{
+  "network": "Stellar Testnet (Protocol 30)",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "deployedAt": "2026-12-16T14:28:51.272Z",
+  "deployerAddress": "GCWYWCVPJDHPZBUFR7PISNNV7J2AFLXABFPNWUUJRZD7SYDXT3SHTQT5",
+  "xlmSacAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "contracts": {
+    "quantumMux": {
+      "contractId": "CCGS7S4W46VO4SUUNA2667MBDKOTVR6CTKGXB6BLDTA6Y43UGY6JFY3I",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCGS7S4W46VO4SUUNA2667MBDKOTVR6CTKGXB6BLDTA6Y43UGY6JFY3I",
+      "wasmSizeBytes": 37286
+    },
+    "pqAccount": {
+      "contractId": "CCSEC3HOPQ3PFSMZUXWADZRV4AJMY62H3OGLDFP22NHM2UH5V675AOD4",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCSEC3HOPQ3PFSMZUXWADZRV4AJMY62H3OGLDFP22NHM2UH5V675AOD4",
+      "wasmSizeBytes": 9244,
+      "state": {
+        "mode": "HybridEd25519AndPq",
+        "allowContractDeploy": false,
+        "frozen": false,
+        "pqPkPrefixHex": "e8284d8442f5760216a04477a6b5baf8",
+        "ed25519PkHex": "34907a869ee20d346a77c496ec29805b1ce78c7e1033dc3d3086322672eeeaaa"
+      }
+    }
+  },
+  "subAccounts": [
+    {
+      "subId": "1001",
+      "label": "Institutional Treasury",
+      "type": "managed",
+      "wAddress": "WCGS7S4W46VO4SUUNA2667MBDKOTVR6CTKGXB6BLDTA6Y43UGY6JEAAAAAAAAAAD5H4P6",
+      "xlmBalanceStroops": "870000000",
+      "pqPkPrefixHex": "29f29d52a40736af26b76771fb2dacf9"
+    },
+    {
+      "subId": "1002",
+      "label": "Market Desk",
+      "type": "managed",
+      "wAddress": "WCGS7S4W46VO4SUUNA2667MBDKOTVR6CTKGXB6BLDTA6Y43UGY6JEAAAAAAAAAAD5KN46",
+      "xlmBalanceStroops": "400000000",
+      "pqPkPrefixHex": "4e339bc0e5ab84fc006b2240aa8a81f8"
+    },
+    {
+      "subId": "10426879742424007451",
+      "label": "Alice Sovereign PQ",
+      "type": "self-derived-bit63",
+      "wAddress": "WCGS7S4W46VO4SUUNA2667MBDKOTVR6CTKGXB6BLDTA6Y43UGY6JFEFTW7Q3VZSDDPY74",
+      "xlmBalanceStroops": "0",
+      "pqPkPrefixHex": "fc30db1bdfd82cade18aef76a139ed66"
+    }
+  ],
+  "liveSolvencyAudit": {
+    "is_solvent": true,
+    "ledger_sequence": 6281534,
+    "ledger_timestamp": "1797431324",
+    "live_balance": "1270000000",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "total_accounted": "1270000000",
+    "unattributed_direct_deposits": "0"
+  },
+  "liveVaultStats": {
+    "admin_nonce": "2",
+    "sub_account_count": "3",
+    "total_internal_clearings": "1",
+    "total_muxed_deposits": "1",
+    "total_pq_verifications": "9",
+    "total_session_spends": "1"
+  },
+  "transactions": [
+    {
+      "label": "Register Managed Sub-Account #1001 (Dual ML-DSA-65)",
+      "method": "register_managed_sub",
+      "hash": "6bc582d428fada1327bd54ee096aa3a007b27518e7c5d7e8de80999de7525de1",
+      "ledger": 6281520,
+      "minResourceFeeStroops": "1203628",
+      "txByteSize": 12152,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6bc582d428fada1327bd54ee096aa3a007b27518e7c5d7e8de80999de7525de1"
+    },
+    {
+      "label": "Register Managed Sub-Account #1002 (Dual ML-DSA-65)",
+      "method": "register_managed_sub",
+      "hash": "a51626f5c01e01931669a5d8951d6e4503720150b4d25a52b75fda4272989521",
+      "ledger": 6281522,
+      "minResourceFeeStroops": "1197522",
+      "txByteSize": 12136,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a51626f5c01e01931669a5d8951d6e4503720150b4d25a52b75fda4272989521"
+    },
+    {
+      "label": "Permissionless Self-Derived PQ Sub-Account (Bit-63 Namespace)",
+      "method": "register_self_pq",
+      "hash": "7594924686d2d78ab0e43a65eb844f0f37b80756d00138ee3697ce212e74a87a",
+      "ledger": 6281525,
+      "minResourceFeeStroops": "1192663",
+      "txByteSize": 7664,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/7594924686d2d78ab0e43a65eb844f0f37b80756d00138ee3697ce212e74a87a"
+    },
+    {
+      "label": "CAP-84 W... Deposit 150 XLM into #1001",
+      "method": "deposit_muxed",
+      "hash": "e959d5f5f8fe491c0a1db4761eb7447ff119c082e0d8e95564972351980d353f",
+      "ledger": 6281526,
+      "minResourceFeeStroops": "659423",
+      "txByteSize": 1916,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e959d5f5f8fe491c0a1db4761eb7447ff119c082e0d8e95564972351980d353f"
+    },
+    {
+      "label": "Zero-Rent Internal PQ Clearing 40 XLM (#1001 -> #1002)",
+      "method": "transfer_internal_pq",
+      "hash": "f99159a55b3750d2f4ef720b8e85511f87a4e1d16349a4a8e55c2c7659e3439a",
+      "ledger": 6281527,
+      "minResourceFeeStroops": "264841",
+      "txByteSize": 5840,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f99159a55b3750d2f4ef720b8e85511f87a4e1d16349a4a8e55c2c7659e3439a"
+    },
+    {
+      "label": "CAP-87 Native ML-DSA-65 Withdrawal 20 XLM (#1001)",
+      "method": "withdraw_pq",
+      "hash": "159c761da7643a5780b0b56d1a1d0ce2d519a3e71b7a6cd63bb5efe0c67a8b4d",
+      "ledger": 6281529,
+      "minResourceFeeStroops": "30269",
+      "txByteSize": 5964,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/159c761da7643a5780b0b56d1a1d0ce2d519a3e71b7a6cd63bb5efe0c67a8b4d"
+    },
+    {
+      "label": "Master ML-DSA-65 Authorizes Scoped Ed25519 Session Key",
+      "method": "authorize_session_pq",
+      "hash": "94a6dfc4c5d7fb6cf4959d8c0d19ac10fbaf50bb2b904ee19eed4705d6f1f725",
+      "ledger": 6281530,
+      "minResourceFeeStroops": "236878",
+      "txByteSize": 5356,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/94a6dfc4c5d7fb6cf4959d8c0d19ac10fbaf50bb2b904ee19eed4705d6f1f725"
+    },
+    {
+      "label": "Scoped Ed25519 Session Spend 3 XLM",
+      "method": "spend_session_ed25519",
+      "hash": "f09dceb32893005ccf997fc3f91fe52a7c1c377f728d0c18de8520d0abadab14",
+      "ledger": 6281532,
+      "minResourceFeeStroops": "24195",
+      "txByteSize": 1760,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f09dceb32893005ccf997fc3f91fe52a7c1c377f728d0c18de8520d0abadab14"
+    },
+    {
+      "label": "1-TX Master ML-DSA-65 Kill Switch Revokes Compromised Ed25519 Session",
+      "method": "revoke_session_pq",
+      "hash": "a03d92260df6bcf645b43dabbbd2f523e0f8586dda354f70bd01619bd160cf8b",
+      "ledger": 6281534,
+      "minResourceFeeStroops": "21707",
+      "txByteSize": 5180,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a03d92260df6bcf645b43dabbbd2f523e0f8586dda354f70bd01619bd160cf8b"
+    }
+  ],
+  "breachProofs": [
+    {
+      "label": "Quantum Breach #1: Stolen Ed25519 tries 50 XLM drain (exceeds 5 XLM cap)",
+      "method": "spend_session_ed25519",
+      "blocked": true,
+      "rpcError": "HostError: Error(Contract, #24)"
+    },
+    {
+      "label": "Quantum Breach #2: 1-bit Tampered ML-DSA-65 Sig panics inside Protocol 30 CAP-87 Host",
+      "method": "withdraw_pq",
+      "blocked": true,
+      "rpcError": "HostError: Error(Crypto, InvalidInput)"
+    },
+    {
+      "label": "Quantum Breach #3: Post-Kill-Switch 1-stroop spend with stolen Ed25519 REJECTED",
+      "method": "spend_session_ed25519",
+      "blocked": true,
+      "rpcError": "HostError: Error(Contract, #21)"
+    }
+  ]
+}

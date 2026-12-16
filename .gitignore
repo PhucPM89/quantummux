@@ -1,0 +1,10 @@
+target/
+test_snapshots/
+node_modules/
+.next/
+.vercel/
+out/
+.env
+.env.local
+.secrets.local.json
+*.log

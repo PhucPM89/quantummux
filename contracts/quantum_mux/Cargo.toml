@@ -1,0 +1,18 @@
+[package]
+name = "quantum_mux"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Protocol 30 CAP-84 W-address Omnibus Sub-Account Vault with native CAP-87 NIST FIPS-204 ML-DSA-65 post-quantum verification on Stellar Soroban"
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+fips204 = "0.5.1"
+ed25519-dalek = "2"

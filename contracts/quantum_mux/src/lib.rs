@@ -1,0 +1,1801 @@
+#![no_std]
+
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, token, xdr::ToXdr, Address,
+    Bytes, BytesN, Env, MuxedAddress, String,
+};
+
+pub const ML_DSA_65_PK_LEN: usize = 1952;
+pub const ML_DSA_65_SIG_LEN: usize = 3309;
+pub const FIPS204_CONTEXT: &[u8] = b"QuantumMux:v1";
+pub const DAY_SECONDS: u64 = 86_400;
+/// Bit 63 partitions the 64-bit CAP-84 `W...` sub-account namespace:
+/// - `[1, 2^63 - 1]`: institutional managed sub-accounts (admin + owner dual ML-DSA-65)
+/// - `[2^63, 2^64 - 1]`: permissionless self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)`)
+pub const DERIVED_SUB_ID_FLAG: u64 = 1u64 << 63;
+
+const INSTANCE_TTL_THRESHOLD: u32 = 17_280; // ~1 day
+const INSTANCE_TTL_BUMP: u32 = 518_400; // ~30 days
+const PERSISTENT_TTL_THRESHOLD: u32 = 17_280;
+const PERSISTENT_TTL_BUMP: u32 = 518_400;
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum VaultError {
+    InvalidSubAccountId = 1,
+    SubAccountAlreadyExists = 2,
+    SubAccountNotFound = 3,
+    InvalidMuxedTarget = 4,
+    InvalidAmount = 5,
+    InvalidPolicyLimits = 6,
+    InsufficientBalance = 7,
+    SubAccountFrozen = 8,
+    SignatureExpired = 9,
+    InvalidNonce = 10,
+    PerTxLimitExceeded = 11,
+    DailyLimitExceeded = 12,
+    ArithmeticOverflow = 13,
+    CustodyDeltaMismatch = 14,
+    ExceedsUnattributedSurplus = 15,
+    DuplicateLedgerRef = 16,
+    SelfTransferNotAllowed = 17,
+    InvalidLabel = 18,
+    IdenticalKeyRotation = 19,
+    SessionNotFound = 20,
+    SessionRevoked = 21,
+    SessionExpired = 22,
+    SessionTokenMismatch = 23,
+    SessionLimitExceeded = 24,
+    InvalidSessionConfig = 25,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubAccount {
+    pub sub_id: u64,
+    pub label: String,
+    pub pq_pk: BytesN<1952>,
+    pub nonce: u64,
+    pub frozen: bool,
+    pub created_at: u64,
+    pub total_withdrawals: u32,
+    pub total_internal_transfers: u32,
+}
+
+/// Per-(sub_id, token) spending policy so limits for XLM, USDC, and RWA tokens never collide.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TokenPolicy {
+    pub per_tx_limit: i128,
+    pub daily_limit: i128,
+    pub daily_spent: i128,
+    pub daily_window_start: u64,
+}
+
+/// Scoped Ed25519 operational session key governed by a sub-account's Master ML-DSA-65 key.
+/// Enables high-frequency low-fee operational spending strictly capped in token, amount, and time,
+/// while guaranteeing a compromised Ed25519 key can NEVER drain the vault, escalate limits,
+/// or survive a single Master ML-DSA-65 `revoke_session_pq` kill-switch transaction.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionKey {
+    pub ed25519_pk: BytesN<32>,
+    pub token: Address,
+    pub max_per_tx: i128,
+    pub max_total: i128,
+    pub spent: i128,
+    pub nonce: u64,
+    pub expires_at: u64,
+    pub revoked: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SolvencyReport {
+    pub token: Address,
+    pub live_balance: i128,
+    pub total_accounted: i128,
+    pub unattributed_direct_deposits: i128,
+    pub is_solvent: bool,
+    pub ledger_sequence: u32,
+    pub ledger_timestamp: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VaultStats {
+    pub sub_account_count: u64,
+    pub admin_nonce: u64,
+    pub total_pq_verifications: u64,
+    pub total_muxed_deposits: u64,
+    pub total_internal_clearings: u64,
+    pub total_session_spends: u64,
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    AdminPk,
+    AdminNonce,
+    SubAccountCount,
+    TotalPqVerifications,
+    TotalMuxedDeposits,
+    TotalInternalClearings,
+    TotalSessionSpends,
+    SubAccount(u64),
+    SubBalance(u64, Address),
+    TokenPolicy(u64, Address),
+    Session(u64),
+    TotalAccounted(Address),
+    AttributedRef(BytesN<32>),
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubAccountRegistered {
+    #[topic]
+    pub sub_id: u64,
+    pub label: String,
+    pub managed: bool,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MuxedDepositRecorded {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub from: Address,
+    pub amount: i128,
+    pub new_balance: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectMuxedDepositAttributed {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub amount: i128,
+    pub ledger_ref: BytesN<32>,
+    pub new_balance: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PqWithdrawalSettled {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub to: Address,
+    pub to_muxed_id: Option<u64>,
+    pub amount: i128,
+    pub nonce: u64,
+    pub remaining_balance: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InternalPqTransferSettled {
+    #[topic]
+    pub from_sub_id: u64,
+    #[topic]
+    pub to_sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub amount: i128,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PqKeyRotated {
+    #[topic]
+    pub sub_id: u64,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminPqKeyRotated {
+    pub admin_nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LockdownUpdated {
+    #[topic]
+    pub sub_id: u64,
+    pub frozen: bool,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TokenPolicyUpdated {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub per_tx_limit: i128,
+    pub daily_limit: i128,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionAuthorized {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub ed25519_pk: BytesN<32>,
+    pub max_per_tx: i128,
+    pub max_total: i128,
+    pub expires_at: u64,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionSpendSettled {
+    #[topic]
+    pub sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub to: Address,
+    pub to_muxed_id: Option<u64>,
+    pub amount: i128,
+    pub session_nonce: u64,
+    pub session_spent: i128,
+    pub remaining_balance: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SessionRevoked {
+    #[topic]
+    pub sub_id: u64,
+    pub ed25519_pk: BytesN<32>,
+    pub nonce: u64,
+}
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_BUMP);
+}
+
+fn read_sub_account(env: &Env, sub_id: u64) -> Result<SubAccount, VaultError> {
+    let key = DataKey::SubAccount(sub_id);
+    let sub: SubAccount = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .ok_or(VaultError::SubAccountNotFound)?;
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+    Ok(sub)
+}
+
+fn write_sub_account(env: &Env, sub: &SubAccount) {
+    let key = DataKey::SubAccount(sub.sub_id);
+    env.storage().persistent().set(&key, sub);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_sub_balance(env: &Env, sub_id: u64, token: &Address) -> i128 {
+    let key = DataKey::SubBalance(sub_id, token.clone());
+    if let Some(bal) = env.storage().persistent().get::<DataKey, i128>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        bal
+    } else {
+        0
+    }
+}
+
+fn write_sub_balance(env: &Env, sub_id: u64, token: &Address, balance: i128) {
+    let key = DataKey::SubBalance(sub_id, token.clone());
+    env.storage().persistent().set(&key, &balance);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_token_policy(env: &Env, sub_id: u64, token: &Address) -> TokenPolicy {
+    let key = DataKey::TokenPolicy(sub_id, token.clone());
+    if let Some(pol) = env.storage().persistent().get::<DataKey, TokenPolicy>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        pol
+    } else {
+        TokenPolicy {
+            per_tx_limit: 0,
+            daily_limit: 0,
+            daily_spent: 0,
+            daily_window_start: env.ledger().timestamp(),
+        }
+    }
+}
+
+fn write_token_policy(env: &Env, sub_id: u64, token: &Address, policy: &TokenPolicy) {
+    let key = DataKey::TokenPolicy(sub_id, token.clone());
+    env.storage().persistent().set(&key, policy);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_session(env: &Env, sub_id: u64) -> Option<SessionKey> {
+    let key = DataKey::Session(sub_id);
+    if let Some(session) = env.storage().persistent().get::<DataKey, SessionKey>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        Some(session)
+    } else {
+        None
+    }
+}
+
+fn write_session(env: &Env, sub_id: u64, session: &SessionKey) {
+    let key = DataKey::Session(sub_id);
+    env.storage().persistent().set(&key, session);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_total_accounted(env: &Env, token: &Address) -> i128 {
+    let key = DataKey::TotalAccounted(token.clone());
+    if let Some(total) = env.storage().persistent().get::<DataKey, i128>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        total
+    } else {
+        0
+    }
+}
+
+fn write_total_accounted(env: &Env, token: &Address, total: i128) {
+    let key = DataKey::TotalAccounted(token.clone());
+    env.storage().persistent().set(&key, &total);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn increment_instance_counter(env: &Env, key: &DataKey) -> Result<u64, VaultError> {
+    let cur: u64 = env.storage().instance().get(key).unwrap_or(0);
+    let next = cur.checked_add(1).ok_or(VaultError::ArithmeticOverflow)?;
+    env.storage().instance().set(key, &next);
+    Ok(next)
+}
+
+fn compute_derived_sub_id(env: &Env, pq_pk: &BytesN<1952>) -> u64 {
+    let digest = env.crypto().sha256(&pq_pk.clone().into()).to_array();
+    let raw = u64::from_be_bytes([
+        digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+    ]);
+    // Bit 63 guarantees mathematical separation from institutional managed IDs [1, 2^63 - 1].
+    raw | DERIVED_SUB_ID_FLAG
+}
+
+fn extract_vault_sub_id(env: &Env, muxed: &MuxedAddress) -> Result<u64, VaultError> {
+    if muxed.address() != env.current_contract_address() {
+        return Err(VaultError::InvalidMuxedTarget);
+    }
+    let id = muxed.id().ok_or(VaultError::InvalidMuxedTarget)?;
+    if id == 0 {
+        return Err(VaultError::InvalidSubAccountId);
+    }
+    Ok(id)
+}
+
+fn validate_limits(per_tx_limit: i128, daily_limit: i128) -> Result<(), VaultError> {
+    if per_tx_limit < 0 || daily_limit < 0 {
+        return Err(VaultError::InvalidPolicyLimits);
+    }
+    if per_tx_limit > 0 && daily_limit > 0 && per_tx_limit > daily_limit {
+        return Err(VaultError::InvalidPolicyLimits);
+    }
+    Ok(())
+}
+
+fn check_and_record_token_spend(
+    env: &Env,
+    sub_id: u64,
+    token: &Address,
+    amount: i128,
+) -> Result<(), VaultError> {
+    let mut pol = read_token_policy(env, sub_id, token);
+    if pol.per_tx_limit > 0 && amount > pol.per_tx_limit {
+        return Err(VaultError::PerTxLimitExceeded);
+    }
+    let now = env.ledger().timestamp();
+    if now >= pol.daily_window_start.saturating_add(DAY_SECONDS) {
+        pol.daily_window_start = now;
+        pol.daily_spent = 0;
+    }
+    let next_daily = pol
+        .daily_spent
+        .checked_add(amount)
+        .ok_or(VaultError::ArithmeticOverflow)?;
+    if pol.daily_limit > 0 && next_daily > pol.daily_limit {
+        return Err(VaultError::DailyLimitExceeded);
+    }
+    pol.daily_spent = next_daily;
+    write_token_policy(env, sub_id, token, &pol);
+    Ok(())
+}
+
+fn append_u64_be(buf: &mut Bytes, v: u64) {
+    buf.extend_from_slice(&v.to_be_bytes());
+}
+
+fn append_i128_be(buf: &mut Bytes, v: i128) {
+    buf.extend_from_slice(&v.to_be_bytes());
+}
+
+fn append_len_prefixed(buf: &mut Bytes, data: &Bytes) {
+    buf.extend_from_slice(&(data.len()).to_be_bytes());
+    buf.append(data);
+}
+
+fn init_domain_payload(env: &Env, tag: &[u8]) -> Bytes {
+    let mut msg = Bytes::from_slice(env, tag);
+    let net_id = env.ledger().network_id();
+    msg.extend_from_slice(&net_id.to_array());
+    let contract_xdr = env.current_contract_address().to_xdr(env);
+    append_len_prefixed(&mut msg, &contract_xdr);
+    msg
+}
+
+fn build_register_self_payload(
+    env: &Env,
+    sub_id: u64,
+    label: &String,
+    pq_pk: &BytesN<1952>,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:REG_SELF:");
+    append_u64_be(&mut msg, sub_id);
+    let label_hash = env.crypto().sha256(&label.to_xdr(env));
+    msg.extend_from_slice(&label_hash.to_array());
+    let pk_hash = env.crypto().sha256(&pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    msg
+}
+
+fn build_register_managed_admin_payload(
+    env: &Env,
+    sub_id: u64,
+    pq_pk: &BytesN<1952>,
+    admin_nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:REG_MANAGED:");
+    append_u64_be(&mut msg, sub_id);
+    let pk_hash = env.crypto().sha256(&pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    append_u64_be(&mut msg, admin_nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_rotate_admin_payload(
+    env: &Env,
+    new_admin_pq_pk: &BytesN<1952>,
+    admin_nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:ROTATE_ADMIN:");
+    let pk_hash = env.crypto().sha256(&new_admin_pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    append_u64_be(&mut msg, admin_nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_withdraw_payload(
+    env: &Env,
+    sub_id: u64,
+    token: &Address,
+    to: &MuxedAddress,
+    amount: i128,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:WITHDRAW:");
+    append_u64_be(&mut msg, sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_len_prefixed(&mut msg, &to.address().to_xdr(env));
+    match to.id() {
+        Some(mid) => {
+            msg.extend_from_slice(&[1u8]);
+            append_u64_be(&mut msg, mid);
+        }
+        None => {
+            msg.extend_from_slice(&[0u8]);
+            append_u64_be(&mut msg, 0u64);
+        }
+    }
+    append_i128_be(&mut msg, amount);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_internal_transfer_payload(
+    env: &Env,
+    from_sub_id: u64,
+    to_sub_id: u64,
+    token: &Address,
+    amount: i128,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:INTERNAL:");
+    append_u64_be(&mut msg, from_sub_id);
+    append_u64_be(&mut msg, to_sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_i128_be(&mut msg, amount);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_rotate_key_payload(
+    env: &Env,
+    sub_id: u64,
+    new_pq_pk: &BytesN<1952>,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:ROTATE:");
+    append_u64_be(&mut msg, sub_id);
+    let pk_hash = env.crypto().sha256(&new_pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_lockdown_payload(
+    env: &Env,
+    sub_id: u64,
+    frozen: bool,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:LOCKDOWN:");
+    append_u64_be(&mut msg, sub_id);
+    msg.extend_from_slice(&[if frozen { 1u8 } else { 0u8 }]);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_token_policy_payload(
+    env: &Env,
+    sub_id: u64,
+    token: &Address,
+    per_tx_limit: i128,
+    daily_limit: i128,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:TOKEN_POLICY:");
+    append_u64_be(&mut msg, sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_i128_be(&mut msg, per_tx_limit);
+    append_i128_be(&mut msg, daily_limit);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_credit_direct_payload(
+    env: &Env,
+    sub_id: u64,
+    token: &Address,
+    amount: i128,
+    ledger_ref: &BytesN<32>,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:CREDIT_DIRECT:");
+    append_u64_be(&mut msg, sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_i128_be(&mut msg, amount);
+    msg.extend_from_slice(&ledger_ref.to_array());
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_auth_session_payload(
+    env: &Env,
+    sub_id: u64,
+    ed25519_pk: &BytesN<32>,
+    token: &Address,
+    max_per_tx: i128,
+    max_total: i128,
+    expires_at: u64,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:AUTH_SESSION:");
+    append_u64_be(&mut msg, sub_id);
+    msg.extend_from_slice(&ed25519_pk.to_array());
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_i128_be(&mut msg, max_per_tx);
+    append_i128_be(&mut msg, max_total);
+    append_u64_be(&mut msg, expires_at);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_revoke_session_payload(
+    env: &Env,
+    sub_id: u64,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:REVOKE_SESSION:");
+    append_u64_be(&mut msg, sub_id);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_session_spend_payload(
+    env: &Env,
+    sub_id: u64,
+    token: &Address,
+    to: &MuxedAddress,
+    amount: i128,
+    session_nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:SESSION_SPEND:");
+    append_u64_be(&mut msg, sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    append_len_prefixed(&mut msg, &to.address().to_xdr(env));
+    match to.id() {
+        Some(mid) => {
+            msg.extend_from_slice(&[1u8]);
+            append_u64_be(&mut msg, mid);
+        }
+        None => {
+            msg.extend_from_slice(&[0u8]);
+            append_u64_be(&mut msg, 0u64);
+        }
+    }
+    append_i128_be(&mut msg, amount);
+    append_u64_be(&mut msg, session_nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn verify_ml_dsa_65(
+    env: &Env,
+    public_key: &BytesN<1952>,
+    message: &Bytes,
+    signature: &BytesN<3309>,
+) {
+    let ctx = Bytes::from_slice(env, FIPS204_CONTEXT);
+    // Native Stellar Protocol 30 CAP-87 host verification (panics on any invalid signature).
+    env.crypto()
+        .ml_dsa_65_verify(public_key, message, signature, &ctx);
+}
+
+#[contract]
+pub struct QuantumMux;
+
+#[contractimpl]
+impl QuantumMux {
+    /// Initializes the QuantumMux Omnibus Vault with a post-quantum ML-DSA-65 admin key.
+    pub fn __constructor(env: Env, admin_pq_pk: BytesN<1952>) {
+        env.storage().instance().set(&DataKey::AdminPk, &admin_pq_pk);
+        env.storage().instance().set(&DataKey::AdminNonce, &0u64);
+        env.storage().instance().set(&DataKey::SubAccountCount, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalPqVerifications, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalMuxedDeposits, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalInternalClearings, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalSessionSpends, &0u64);
+        bump_instance(&env);
+    }
+
+    /// Deterministically derives a collision-resistant, front-run-impossible 64-bit `W...`
+    /// sub-account ID directly from `sha256(pq_pk)[0..8]`.
+    pub fn derive_sub_id(env: Env, pq_pk: BytesN<1952>) -> u64 {
+        compute_derived_sub_id(&env, &pq_pk)
+    }
+
+    /// Permissionless, front-run-proof self-registration for a virtual `W...` sub-account.
+    /// `sub_id` is cryptographically derived from `sha256(pq_pk)` and requires a live NIST
+    /// FIPS-204 ML-DSA-65 Proof-of-Possession signature (`pop_sig`), preventing squatting & rogue keys.
+    pub fn register_self_pq(
+        env: Env,
+        label: String,
+        pq_pk: BytesN<1952>,
+        pop_sig: BytesN<3309>,
+    ) -> Result<SubAccount, VaultError> {
+        bump_instance(&env);
+        if label.len() == 0 || label.len() > 64 {
+            return Err(VaultError::InvalidLabel);
+        }
+        let sub_id = compute_derived_sub_id(&env, &pq_pk);
+        let key = DataKey::SubAccount(sub_id);
+        if env.storage().persistent().has(&key) {
+            return Err(VaultError::SubAccountAlreadyExists);
+        }
+
+        let pop_msg = build_register_self_payload(&env, sub_id, &label, &pq_pk);
+        verify_ml_dsa_65(&env, &pq_pk, &pop_msg, &pop_sig);
+
+        let now = env.ledger().timestamp();
+        let sub = SubAccount {
+            sub_id,
+            label: label.clone(),
+            pq_pk,
+            nonce: 0,
+            frozen: false,
+            created_at: now,
+            total_withdrawals: 0,
+            total_internal_transfers: 0,
+        };
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::SubAccountCount)?;
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        SubAccountRegistered {
+            sub_id,
+            label,
+            managed: false,
+        }
+        .publish(&env);
+
+        Ok(sub)
+    }
+
+    /// Institutional / exchange managed sub-account registration for custom sequential `sub_id`s
+    /// (e.g., 1001, 1002...). Requires BOTH admin ML-DSA-65 authorization (preventing squatting)
+    /// AND owner ML-DSA-65 Proof-of-Possession (`pop_sig`, preventing rogue keys).
+    pub fn register_managed_sub(
+        env: Env,
+        sub_id: u64,
+        label: String,
+        pq_pk: BytesN<1952>,
+        pop_sig: BytesN<3309>,
+        admin_nonce: u64,
+        deadline: u64,
+        admin_sig: BytesN<3309>,
+    ) -> Result<SubAccount, VaultError> {
+        bump_instance(&env);
+        if sub_id == 0 || sub_id >= DERIVED_SUB_ID_FLAG {
+            return Err(VaultError::InvalidSubAccountId);
+        }
+        if label.len() == 0 || label.len() > 64 {
+            return Err(VaultError::InvalidLabel);
+        }
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let expected_admin_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::AdminNonce)
+            .unwrap_or(0);
+        if admin_nonce != expected_admin_nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        let key = DataKey::SubAccount(sub_id);
+        if env.storage().persistent().has(&key) {
+            return Err(VaultError::SubAccountAlreadyExists);
+        }
+
+        // Verify vault admin ML-DSA-65 authorization
+        let admin_pk: BytesN<1952> = env.storage().instance().get(&DataKey::AdminPk).unwrap();
+        let admin_msg =
+            build_register_managed_admin_payload(&env, sub_id, &pq_pk, admin_nonce, deadline);
+        verify_ml_dsa_65(&env, &admin_pk, &admin_msg, &admin_sig);
+
+        // Verify sub-account owner Proof-of-Possession (binds label + sub_id + pq_pk)
+        let pop_msg = build_register_self_payload(&env, sub_id, &label, &pq_pk);
+        verify_ml_dsa_65(&env, &pq_pk, &pop_msg, &pop_sig);
+
+        let next_admin_nonce = expected_admin_nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::AdminNonce, &next_admin_nonce);
+
+        let now = env.ledger().timestamp();
+        let sub = SubAccount {
+            sub_id,
+            label: label.clone(),
+            pq_pk,
+            nonce: 0,
+            frozen: false,
+            created_at: now,
+            total_withdrawals: 0,
+            total_internal_transfers: 0,
+        };
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::SubAccountCount)?;
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        SubAccountRegistered {
+            sub_id,
+            label,
+            managed: true,
+        }
+        .publish(&env);
+
+        Ok(sub)
+    }
+
+    /// Rotates the omnibus vault's ML-DSA-65 admin key, authorized by the current admin key.
+    pub fn rotate_admin_pq_key(
+        env: Env,
+        new_admin_pq_pk: BytesN<1952>,
+        admin_nonce: u64,
+        deadline: u64,
+        current_admin_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::AdminNonce)
+            .unwrap_or(0);
+        if admin_nonce != expected_nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        let current_pk: BytesN<1952> = env.storage().instance().get(&DataKey::AdminPk).unwrap();
+        if new_admin_pq_pk == current_pk {
+            return Err(VaultError::IdenticalKeyRotation);
+        }
+
+        let payload = build_rotate_admin_payload(&env, &new_admin_pq_pk, admin_nonce, deadline);
+        verify_ml_dsa_65(&env, &current_pk, &payload, &current_admin_sig);
+
+        let next_nonce = expected_nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::AdminPk, &new_admin_pq_pk);
+        env.storage()
+            .instance()
+            .set(&DataKey::AdminNonce, &next_nonce);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        AdminPqKeyRotated { admin_nonce }.publish(&env);
+        Ok(())
+    }
+
+    /// Atomically deposits SEP-41 / SAC tokens into a virtual sub-account via a real CAP-84
+    /// `W...` MuxedAddress, emitting canonical `to_muxed_id` transfer events on Stellar and
+    /// verifying exact custody delta (rejecting fee-on-transfer/rebasing tokens).
+    pub fn deposit_muxed(
+        env: Env,
+        from: Address,
+        to_muxed: MuxedAddress,
+        token: Address,
+        amount: i128,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        let vault_addr = env.current_contract_address();
+        if from == vault_addr {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+        from.require_auth();
+
+        let sub_id = extract_vault_sub_id(&env, &to_muxed)?;
+        let _ = read_sub_account(&env, sub_id)?;
+
+        let tc = token::Client::new(&env, &token);
+        let before = tc.balance(&vault_addr);
+
+        // Executes real CAP-84 MuxedAddress (`W...`) token transfer on SAC / SEP-41.
+        tc.transfer(&from, &to_muxed, &amount);
+
+        let after = tc.balance(&vault_addr);
+        let delta = after
+            .checked_sub(before)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if delta != amount {
+            return Err(VaultError::CustodyDeltaMismatch);
+        }
+
+        let prev_bal = read_sub_balance(&env, sub_id, &token);
+        let new_bal = prev_bal
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let prev_total = read_total_accounted(&env, &token);
+        let new_total = prev_total
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        write_sub_balance(&env, sub_id, &token, new_bal);
+        write_total_accounted(&env, &token, new_total);
+        increment_instance_counter(&env, &DataKey::TotalMuxedDeposits)?;
+
+        MuxedDepositRecorded {
+            sub_id,
+            token,
+            from,
+            amount,
+            new_balance: new_bal,
+        }
+        .publish(&env);
+
+        Ok(new_bal)
+    }
+
+    /// Attributes an out-of-band direct SAC `W...` deposit to `sub_id`, authorized by the
+    /// vault's post-quantum ML-DSA-65 admin key. Strictly bounded by
+    /// `amount <= live_balance - total_accounted` so phantom balance minting is impossible.
+    pub fn credit_direct_muxed_deposit(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        amount: i128,
+        ledger_ref: BytesN<32>,
+        nonce: u64,
+        deadline: u64,
+        admin_sig: BytesN<3309>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let expected_nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::AdminNonce)
+            .unwrap_or(0);
+        if nonce != expected_nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        let ref_key = DataKey::AttributedRef(ledger_ref.clone());
+        if env.storage().persistent().has(&ref_key) {
+            return Err(VaultError::DuplicateLedgerRef);
+        }
+        let _ = read_sub_account(&env, sub_id)?;
+
+        let admin_pk: BytesN<1952> = env.storage().instance().get(&DataKey::AdminPk).unwrap();
+        let payload =
+            build_credit_direct_payload(&env, sub_id, &token, amount, &ledger_ref, nonce, deadline);
+        verify_ml_dsa_65(&env, &admin_pk, &payload, &admin_sig);
+
+        // Hard Solvency Bound: can NEVER attribute more than actual unattributed surplus on-chain.
+        let tc = token::Client::new(&env, &token);
+        let live_bal = tc.balance(&env.current_contract_address());
+        let accounted = read_total_accounted(&env, &token);
+        let surplus = live_bal
+            .checked_sub(accounted)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if amount > surplus {
+            return Err(VaultError::ExceedsUnattributedSurplus);
+        }
+
+        let new_admin_nonce = expected_nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::AdminNonce, &new_admin_nonce);
+        env.storage().persistent().set(&ref_key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&ref_key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+
+        let new_bal = read_sub_balance(&env, sub_id, &token)
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let new_total = accounted
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        write_sub_balance(&env, sub_id, &token, new_bal);
+        write_total_accounted(&env, &token, new_total);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+        increment_instance_counter(&env, &DataKey::TotalMuxedDeposits)?;
+
+        DirectMuxedDepositAttributed {
+            sub_id,
+            token,
+            amount,
+            ledger_ref,
+            new_balance: new_bal,
+        }
+        .publish(&env);
+
+        Ok(new_bal)
+    }
+
+    /// Executes a post-quantum withdrawal from virtual sub-account `sub_id` authorized strictly
+    /// by native Protocol 30 CAP-87 `ml_dsa_65_verify`. Enforces per-token spend limits & CEI.
+    pub fn withdraw_pq(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        to: MuxedAddress,
+        amount: i128,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        if to.address() == env.current_contract_address() {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_withdraw_payload(&env, sub_id, &token, &to, amount, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let prev_bal = read_sub_balance(&env, sub_id, &token);
+        if amount > prev_bal {
+            return Err(VaultError::InsufficientBalance);
+        }
+        // Per-token spend limit check (XLM limits never collide with USDC or RWA limits).
+        check_and_record_token_spend(&env, sub_id, &token, amount)?;
+
+        let new_bal = prev_bal
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let prev_total = read_total_accounted(&env, &token);
+        let new_total = prev_total
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        // Checks-Effects-Interactions: commit all state mutations BEFORE external token transfer.
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        sub.total_withdrawals = sub
+            .total_withdrawals
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        write_sub_balance(&env, sub_id, &token, new_bal);
+        write_total_accounted(&env, &token, new_total);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        let tc = token::Client::new(&env, &token);
+        tc.transfer(&env.current_contract_address(), &to, &amount);
+
+        PqWithdrawalSettled {
+            sub_id,
+            token,
+            to: to.address(),
+            to_muxed_id: to.id(),
+            amount,
+            nonce,
+            remaining_balance: new_bal,
+        }
+        .publish(&env);
+
+        Ok(new_bal)
+    }
+
+    /// Zero-rent instant post-quantum clearing between two CAP-84 `W...` sub-accounts inside
+    /// the same omnibus vault, preserving exact total solvency (`total_accounted` invariant).
+    pub fn transfer_internal_pq(
+        env: Env,
+        from_sub_id: u64,
+        to_muxed: MuxedAddress,
+        token: Address,
+        amount: i128,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(i128, i128), VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let to_sub_id = extract_vault_sub_id(&env, &to_muxed)?;
+        if from_sub_id == to_sub_id {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+
+        let mut from_sub = read_sub_account(&env, from_sub_id)?;
+        let _ = read_sub_account(&env, to_sub_id)?;
+        if from_sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != from_sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_internal_transfer_payload(
+            &env,
+            from_sub_id,
+            to_sub_id,
+            &token,
+            amount,
+            nonce,
+            deadline,
+        );
+        verify_ml_dsa_65(&env, &from_sub.pq_pk, &payload, &pq_sig);
+
+        let from_bal = read_sub_balance(&env, from_sub_id, &token);
+        if amount > from_bal {
+            return Err(VaultError::InsufficientBalance);
+        }
+        check_and_record_token_spend(&env, from_sub_id, &token, amount)?;
+
+        let new_from_bal = from_bal
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let to_bal = read_sub_balance(&env, to_sub_id, &token);
+        let new_to_bal = to_bal
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        from_sub.nonce = from_sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        from_sub.total_internal_transfers = from_sub
+            .total_internal_transfers
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        write_sub_account(&env, &from_sub);
+        write_sub_balance(&env, from_sub_id, &token, new_from_bal);
+        write_sub_balance(&env, to_sub_id, &token, new_to_bal);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+        increment_instance_counter(&env, &DataKey::TotalInternalClearings)?;
+
+        InternalPqTransferSettled {
+            from_sub_id,
+            to_sub_id,
+            token,
+            amount,
+            nonce,
+        }
+        .publish(&env);
+
+        Ok((new_from_bal, new_to_bal))
+    }
+
+    /// Rotates a sub-account's NIST FIPS-204 ML-DSA-65 public key, authorized by its current PQ key.
+    pub fn rotate_pq_key(
+        env: Env,
+        sub_id: u64,
+        new_pq_pk: BytesN<1952>,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        if new_pq_pk == sub.pq_pk {
+            return Err(VaultError::IdenticalKeyRotation);
+        }
+
+        let payload = build_rotate_key_payload(&env, sub_id, &new_pq_pk, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        sub.pq_pk = new_pq_pk;
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        PqKeyRotated { sub_id, nonce }.publish(&env);
+        Ok(())
+    }
+
+    /// Freezes or unfreezes a sub-account immediately using its ML-DSA-65 key (Quantum Lockdown).
+    pub fn set_lockdown(
+        env: Env,
+        sub_id: u64,
+        frozen: bool,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_lockdown_payload(&env, sub_id, frozen, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        sub.frozen = frozen;
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        LockdownUpdated {
+            sub_id,
+            frozen,
+            nonce,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Sets per-tx and rolling 24h daily spend limits strictly for `(sub_id, token)`.
+    pub fn update_token_policy_pq(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        per_tx_limit: i128,
+        daily_limit: i128,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        validate_limits(per_tx_limit, daily_limit)?;
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_token_policy_payload(
+            &env,
+            sub_id,
+            &token,
+            per_tx_limit,
+            daily_limit,
+            nonce,
+            deadline,
+        );
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let mut pol = read_token_policy(&env, sub_id, &token);
+        pol.per_tx_limit = per_tx_limit;
+        pol.daily_limit = daily_limit;
+        write_token_policy(&env, sub_id, &token, &pol);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        TokenPolicyUpdated {
+            sub_id,
+            token,
+            per_tx_limit,
+            daily_limit,
+            nonce,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Authorizes (or replaces) a scoped Ed25519 operational session key for `sub_id`,
+    /// strictly governed by the sub-account's Master NIST FIPS-204 ML-DSA-65 key.
+    pub fn authorize_session_pq(
+        env: Env,
+        sub_id: u64,
+        ed25519_pk: BytesN<32>,
+        token: Address,
+        max_per_tx: i128,
+        max_total: i128,
+        expires_at: u64,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<SessionKey, VaultError> {
+        bump_instance(&env);
+        let now = env.ledger().timestamp();
+        if now > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        if max_per_tx <= 0 || max_total <= 0 || max_per_tx > max_total || expires_at <= now {
+            return Err(VaultError::InvalidSessionConfig);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_auth_session_payload(
+            &env,
+            sub_id,
+            &ed25519_pk,
+            &token,
+            max_per_tx,
+            max_total,
+            expires_at,
+            nonce,
+            deadline,
+        );
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let session = SessionKey {
+            ed25519_pk: ed25519_pk.clone(),
+            token: token.clone(),
+            max_per_tx,
+            max_total,
+            spent: 0,
+            nonce: 0,
+            expires_at,
+            revoked: false,
+        };
+        write_session(&env, sub_id, &session);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        SessionAuthorized {
+            sub_id,
+            token,
+            ed25519_pk,
+            max_per_tx,
+            max_total,
+            expires_at,
+            nonce,
+        }
+        .publish(&env);
+
+        Ok(session)
+    }
+
+    /// Executes a high-frequency operational withdrawal using a delegated Ed25519 session key.
+    /// Bounded by session `token`, `max_per_tx`, `max_total`, `expires_at`, `!revoked`,
+    /// `!sub.frozen`, AND the sub-account's per-token policy.
+    pub fn spend_session_ed25519(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        to: MuxedAddress,
+        amount: i128,
+        session_nonce: u64,
+        deadline: u64,
+        ed_sig: BytesN<64>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        let now = env.ledger().timestamp();
+        if now > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        if to.address() == env.current_contract_address() {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+
+        let mut session = read_session(&env, sub_id).ok_or(VaultError::SessionNotFound)?;
+        if session.revoked {
+            return Err(VaultError::SessionRevoked);
+        }
+        if now > session.expires_at {
+            return Err(VaultError::SessionExpired);
+        }
+        if session.token != token {
+            return Err(VaultError::SessionTokenMismatch);
+        }
+        if session_nonce != session.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        if amount > session.max_per_tx {
+            return Err(VaultError::SessionLimitExceeded);
+        }
+        let next_session_spent = session
+            .spent
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if next_session_spent > session.max_total {
+            return Err(VaultError::SessionLimitExceeded);
+        }
+
+        let payload =
+            build_session_spend_payload(&env, sub_id, &token, &to, amount, session_nonce, deadline);
+        env.crypto()
+            .ed25519_verify(&session.ed25519_pk, &payload, &ed_sig);
+
+        let prev_bal = read_sub_balance(&env, sub_id, &token);
+        if amount > prev_bal {
+            return Err(VaultError::InsufficientBalance);
+        }
+        check_and_record_token_spend(&env, sub_id, &token, amount)?;
+
+        let new_bal = prev_bal
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let prev_total = read_total_accounted(&env, &token);
+        let new_total = prev_total
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        // Checks-Effects-Interactions: commit state before external token transfer.
+        session.spent = next_session_spent;
+        session.nonce = session
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_session(&env, sub_id, &session);
+
+        sub.total_withdrawals = sub
+            .total_withdrawals
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        write_sub_balance(&env, sub_id, &token, new_bal);
+        write_total_accounted(&env, &token, new_total);
+        increment_instance_counter(&env, &DataKey::TotalSessionSpends)?;
+
+        let tc = token::Client::new(&env, &token);
+        tc.transfer(&env.current_contract_address(), &to, &amount);
+
+        SessionSpendSettled {
+            sub_id,
+            token,
+            to: to.address(),
+            to_muxed_id: to.id(),
+            amount,
+            session_nonce,
+            session_spent: next_session_spent,
+            remaining_balance: new_bal,
+        }
+        .publish(&env);
+
+        Ok(new_bal)
+    }
+
+    /// 1-TX Post-Quantum Kill Switch: permanently revokes a compromised Ed25519 session key
+    /// using the sub-account's Master ML-DSA-65 key (works even during lockdown).
+    pub fn revoke_session_pq(
+        env: Env,
+        sub_id: u64,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        let mut session = read_session(&env, sub_id).ok_or(VaultError::SessionNotFound)?;
+
+        let payload = build_revoke_session_payload(&env, sub_id, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        session.revoked = true;
+        write_session(&env, sub_id, &session);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        SessionRevoked {
+            sub_id,
+            ed25519_pk: session.ed25519_pk,
+            nonce,
+        }
+        .publish(&env);
+
+        Ok(())
+    }
+
+    // ---- Read-Only Audit, State & Exact Canonical Payload Previews ----
+
+    pub fn audit_solvency(env: Env, token: Address) -> SolvencyReport {
+        let tc = token::Client::new(&env, &token);
+        let live_balance = tc.balance(&env.current_contract_address());
+        let total_accounted = read_total_accounted(&env, &token);
+        let unattributed = if live_balance >= total_accounted {
+            live_balance - total_accounted
+        } else {
+            0
+        };
+        SolvencyReport {
+            token,
+            live_balance,
+            total_accounted,
+            unattributed_direct_deposits: unattributed,
+            is_solvent: live_balance >= total_accounted,
+            ledger_sequence: env.ledger().sequence(),
+            ledger_timestamp: env.ledger().timestamp(),
+        }
+    }
+
+    pub fn get_sub_account(env: Env, sub_id: u64) -> Result<SubAccount, VaultError> {
+        read_sub_account(&env, sub_id)
+    }
+
+    pub fn get_sub_balance(env: Env, sub_id: u64, token: Address) -> i128 {
+        read_sub_balance(&env, sub_id, &token)
+    }
+
+    pub fn get_token_policy(env: Env, sub_id: u64, token: Address) -> TokenPolicy {
+        read_token_policy(&env, sub_id, &token)
+    }
+
+    pub fn get_session(env: Env, sub_id: u64) -> Option<SessionKey> {
+        read_session(&env, sub_id)
+    }
+
+    pub fn get_vault_stats(env: Env) -> VaultStats {
+        VaultStats {
+            sub_account_count: env
+                .storage()
+                .instance()
+                .get(&DataKey::SubAccountCount)
+                .unwrap_or(0),
+            admin_nonce: env
+                .storage()
+                .instance()
+                .get(&DataKey::AdminNonce)
+                .unwrap_or(0),
+            total_pq_verifications: env
+                .storage()
+                .instance()
+                .get(&DataKey::TotalPqVerifications)
+                .unwrap_or(0),
+            total_muxed_deposits: env
+                .storage()
+                .instance()
+                .get(&DataKey::TotalMuxedDeposits)
+                .unwrap_or(0),
+            total_internal_clearings: env
+                .storage()
+                .instance()
+                .get(&DataKey::TotalInternalClearings)
+                .unwrap_or(0),
+            total_session_spends: env
+                .storage()
+                .instance()
+                .get(&DataKey::TotalSessionSpends)
+                .unwrap_or(0),
+        }
+    }
+
+    pub fn preview_register_self_msg(
+        env: Env,
+        sub_id: u64,
+        label: String,
+        pq_pk: BytesN<1952>,
+    ) -> Bytes {
+        build_register_self_payload(&env, sub_id, &label, &pq_pk)
+    }
+
+    pub fn preview_register_managed_msg(
+        env: Env,
+        sub_id: u64,
+        pq_pk: BytesN<1952>,
+        admin_nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_register_managed_admin_payload(&env, sub_id, &pq_pk, admin_nonce, deadline)
+    }
+
+    pub fn preview_rotate_admin_msg(
+        env: Env,
+        new_admin_pq_pk: BytesN<1952>,
+        admin_nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_rotate_admin_payload(&env, &new_admin_pq_pk, admin_nonce, deadline)
+    }
+
+    pub fn preview_withdraw_message(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        to: MuxedAddress,
+        amount: i128,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_withdraw_payload(&env, sub_id, &token, &to, amount, nonce, deadline)
+    }
+
+    pub fn preview_internal_msg(
+        env: Env,
+        from_sub_id: u64,
+        to_sub_id: u64,
+        token: Address,
+        amount: i128,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_internal_transfer_payload(&env, from_sub_id, to_sub_id, &token, amount, nonce, deadline)
+    }
+
+    pub fn preview_rotate_key_message(
+        env: Env,
+        sub_id: u64,
+        new_pq_pk: BytesN<1952>,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_rotate_key_payload(&env, sub_id, &new_pq_pk, nonce, deadline)
+    }
+
+    pub fn preview_lockdown_message(
+        env: Env,
+        sub_id: u64,
+        frozen: bool,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_lockdown_payload(&env, sub_id, frozen, nonce, deadline)
+    }
+
+    pub fn preview_token_policy_msg(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        per_tx_limit: i128,
+        daily_limit: i128,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_token_policy_payload(
+            &env,
+            sub_id,
+            &token,
+            per_tx_limit,
+            daily_limit,
+            nonce,
+            deadline,
+        )
+    }
+
+    pub fn preview_credit_direct_message(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        amount: i128,
+        ledger_ref: BytesN<32>,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_credit_direct_payload(&env, sub_id, &token, amount, &ledger_ref, nonce, deadline)
+    }
+
+    pub fn preview_auth_session_msg(
+        env: Env,
+        sub_id: u64,
+        ed25519_pk: BytesN<32>,
+        token: Address,
+        max_per_tx: i128,
+        max_total: i128,
+        expires_at: u64,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_auth_session_payload(
+            &env,
+            sub_id,
+            &ed25519_pk,
+            &token,
+            max_per_tx,
+            max_total,
+            expires_at,
+            nonce,
+            deadline,
+        )
+    }
+
+    pub fn preview_revoke_session_msg(
+        env: Env,
+        sub_id: u64,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_revoke_session_payload(&env, sub_id, nonce, deadline)
+    }
+
+    pub fn preview_session_spend_msg(
+        env: Env,
+        sub_id: u64,
+        token: Address,
+        to: MuxedAddress,
+        amount: i128,
+        session_nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_session_spend_payload(&env, sub_id, &token, &to, amount, session_nonce, deadline)
+    }
+}
+
+#[cfg(test)]
+mod test;

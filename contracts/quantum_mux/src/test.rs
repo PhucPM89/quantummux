@@ -1,0 +1,411 @@
+#![cfg(test)]
+
+use super::*;
+use ed25519_dalek::{Signer as EdSigner, SigningKey as EdSigningKey};
+use fips204::ml_dsa_65;
+use fips204::traits::{SerDes, Signer};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _, MuxedAddress as _},
+    token::{Client as TokenClient, StellarAssetClient},
+    Address, Bytes, BytesN, Env, MuxedAddress, String,
+};
+
+extern crate std;
+
+fn gen_pq_keypair(env: &Env) -> (BytesN<1952>, ml_dsa_65::PrivateKey) {
+    let (pk, sk) = ml_dsa_65::try_keygen().expect("ml-dsa-65 keygen");
+    let pk_bytes = pk.into_bytes();
+    (BytesN::from_array(env, &pk_bytes), sk)
+}
+
+fn sign_pq(env: &Env, sk: &ml_dsa_65::PrivateKey, msg: &Bytes) -> BytesN<3309> {
+    let mut raw = std::vec![0u8; msg.len() as usize];
+    msg.copy_into_slice(&mut raw);
+    let sig = sk.try_sign(&raw, FIPS204_CONTEXT).expect("ml-dsa-65 sign");
+    BytesN::from_array(env, &sig)
+}
+
+fn gen_ed_keypair(env: &Env, seed: [u8; 32]) -> (BytesN<32>, EdSigningKey) {
+    let sk = EdSigningKey::from_bytes(&seed);
+    let pk = BytesN::from_array(env, &sk.verifying_key().to_bytes());
+    (pk, sk)
+}
+
+fn sign_ed(env: &Env, sk: &EdSigningKey, msg: &Bytes) -> BytesN<64> {
+    let mut raw = std::vec![0u8; msg.len() as usize];
+    msg.copy_into_slice(&mut raw);
+    let sig = sk.sign(&raw);
+    BytesN::from_array(env, &sig.to_bytes())
+}
+
+fn register_managed_helper(
+    env: &Env,
+    client: &QuantumMuxClient,
+    admin_sk: &ml_dsa_65::PrivateKey,
+    sub_id: u64,
+    label: &str,
+    owner_pk: &BytesN<1952>,
+    owner_sk: &ml_dsa_65::PrivateKey,
+    admin_nonce: u64,
+    deadline: u64,
+) -> SubAccount {
+    let label_str = String::from_str(env, label);
+    let pop_msg = client.preview_register_self_msg(&sub_id, &label_str, owner_pk);
+    let pop_sig = sign_pq(env, owner_sk, &pop_msg);
+    let admin_msg = client.preview_register_managed_msg(&sub_id, owner_pk, &admin_nonce, &deadline);
+    let admin_sig = sign_pq(env, admin_sk, &admin_msg);
+    client.register_managed_sub(
+        &sub_id,
+        &label_str,
+        owner_pk,
+        &pop_sig,
+        &admin_nonce,
+        &deadline,
+        &admin_sig,
+    )
+}
+
+fn setup_env() -> (
+    Env,
+    Address,
+    QuantumMuxClient<'static>,
+    ml_dsa_65::PrivateKey,
+    Address,
+    Address,
+    Address,
+) {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_800_000_000);
+
+    let (admin_pk, admin_sk) = gen_pq_keypair(&env);
+    let vault_id = env.register(QuantumMux, (admin_pk,));
+    let client = QuantumMuxClient::new(&env, &vault_id);
+
+    let token_admin = Address::generate(&env);
+    let xlm = env
+        .register_stellar_asset_contract_v2(token_admin.clone())
+        .address();
+    let usdc = env.register_stellar_asset_contract_v2(token_admin).address();
+
+    let depositor = Address::generate(&env);
+    StellarAssetClient::new(&env, &xlm).mint(&depositor, &10_000_000_000);
+    StellarAssetClient::new(&env, &usdc).mint(&depositor, &10_000_000_000);
+
+    (env, vault_id, client, admin_sk, xlm, usdc, depositor)
+}
+
+#[test]
+fn test_permissionless_derived_self_registration_cap84_deposit_and_cap87_withdraw() {
+    let (env, vault_id, client, _admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (alice_pk, alice_sk) = gen_pq_keypair(&env);
+
+    // Audit Fix #1 + Bit-63 Namespace Partition: derived sub_id always has MSB bit 63 set
+    let derived_id = client.derive_sub_id(&alice_pk);
+    assert!(derived_id >= DERIVED_SUB_ID_FLAG);
+    let label = String::from_str(&env, "Alice Sovereign PQ");
+    let pop_msg = client.preview_register_self_msg(&derived_id, &label, &alice_pk);
+    let pop_sig = sign_pq(&env, &alice_sk, &pop_msg);
+    let sub = client.register_self_pq(&label, &alice_pk, &pop_sig);
+    assert_eq!(sub.sub_id, derived_id);
+
+    // Real CAP-84 W... MuxedAddress targeting (vault_id, derived_id)
+    let alice_w: MuxedAddress = MuxedAddress::new(vault_id.clone(), derived_id);
+    assert_eq!(alice_w.address(), vault_id);
+    assert_eq!(alice_w.id(), Some(derived_id));
+    assert!(alice_w.to_strkey().len() > 50);
+
+    // Audit Fix #5: deposit_muxed rejects from == vault_addr explicitly
+    assert_eq!(
+        client.try_deposit_muxed(&vault_id, &alice_w, &xlm, &100_000),
+        Err(Ok(VaultError::SelfTransferNotAllowed))
+    );
+
+    let bal_after_dep = client.deposit_muxed(&depositor, &alice_w, &xlm, &800_000_000);
+    assert_eq!(bal_after_dep, 800_000_000);
+
+    // Real NIST FIPS-204 ML-DSA-65 signed withdrawal
+    let recipient = Address::generate(&env);
+    let recipient_muxed: MuxedAddress = recipient.clone().into();
+    let deadline = 1_800_003_600u64;
+    let msg = client.preview_withdraw_message(
+        &derived_id,
+        &xlm,
+        &recipient_muxed,
+        &300_000_000,
+        &0,
+        &deadline,
+    );
+    let sig = sign_pq(&env, &alice_sk, &msg);
+
+    let rem = client.withdraw_pq(
+        &derived_id,
+        &xlm,
+        &recipient_muxed,
+        &300_000_000,
+        &0,
+        &deadline,
+        &sig,
+    );
+    assert_eq!(rem, 500_000_000);
+    assert_eq!(TokenClient::new(&env, &xlm).balance(&recipient), 300_000_000);
+
+    // Replay attack MUST fail on monotonic nonce
+    assert_eq!(
+        client.try_withdraw_pq(
+            &derived_id,
+            &xlm,
+            &recipient_muxed,
+            &300_000_000,
+            &0,
+            &deadline,
+            &sig,
+        ),
+        Err(Ok(VaultError::InvalidNonce))
+    );
+
+    let sol = client.audit_solvency(&xlm);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, 500_000_000);
+    assert_eq!(sol.total_accounted, 500_000_000);
+}
+
+#[test]
+#[should_panic]
+fn test_rogue_key_pop_attack_on_register_self_panics() {
+    let (env, _vault_id, client, _admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (victim_pk, _victim_sk) = gen_pq_keypair(&env);
+    let (_eve_pk, eve_sk) = gen_pq_keypair(&env);
+
+    let derived_id = client.derive_sub_id(&victim_pk);
+    let label = String::from_str(&env, "Rogue");
+    let pop_msg = client.preview_register_self_msg(&derived_id, &label, &victim_pk);
+    let forged_pop = sign_pq(&env, &eve_sk, &pop_msg);
+
+    // Eve cannot register victim_pk without owning victim_sk!
+    client.register_self_pq(&label, &victim_pk, &forged_pop);
+}
+
+#[test]
+#[should_panic]
+fn test_mempool_label_spoof_on_register_self_panics() {
+    let (env, _vault_id, client, _admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (alice_pk, alice_sk) = gen_pq_keypair(&env);
+    let derived_id = client.derive_sub_id(&alice_pk);
+    let honest_label = String::from_str(&env, "Alice Treasury");
+    let spoofed_label = String::from_str(&env, "Spoofed Phishing Label");
+    let pop_msg = client.preview_register_self_msg(&derived_id, &honest_label, &alice_pk);
+    let pop_sig = sign_pq(&env, &alice_sk, &pop_msg);
+    // Relayer swaps label in mempool -> PoP verification MUST panic!
+    client.register_self_pq(&spoofed_label, &alice_pk, &pop_sig);
+}
+
+#[test]
+#[should_panic]
+fn test_quantum_attack_one_bit_tampered_mldsa65_sig_panics() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (alice_pk, alice_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+    register_managed_helper(&env, &client, &admin_sk, 1002, "Tamper Vault", &alice_pk, &alice_sk, 0, deadline);
+
+    let alice_w: MuxedAddress = MuxedAddress::new(vault_id, 1002);
+    client.deposit_muxed(&depositor, &alice_w, &xlm, &500_000_000);
+
+    let attacker_muxed: MuxedAddress = Address::generate(&env).into();
+    let msg = client.preview_withdraw_message(&1002, &xlm, &attacker_muxed, &500_000_000, &0, &deadline);
+    let mut bad_bytes = sign_pq(&env, &alice_sk, &msg).to_array();
+    bad_bytes[42] ^= 0x01; // Flip 1 bit in 3,309-byte ML-DSA-65 signature
+    let tampered_sig = BytesN::from_array(&env, &bad_bytes);
+
+    client.withdraw_pq(&1002, &xlm, &attacker_muxed, &500_000_000, &0, &deadline, &tampered_sig);
+}
+
+#[test]
+fn test_per_token_policy_isolation_admin_rotation_lockdown_and_surplus_attribution() {
+    let (env, vault_id, client, admin_sk, xlm, usdc, depositor) = setup_env();
+    let (admin_pk2, admin_sk2) = gen_pq_keypair(&env);
+    let (alice_pk, alice_sk) = gen_pq_keypair(&env);
+    let (alice_pk2, alice_sk2) = gen_pq_keypair(&env);
+    let (bob_pk, bob_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 3001, "Alice Desk", &alice_pk, &alice_sk, 0, deadline);
+    register_managed_helper(&env, &client, &admin_sk, 3002, "Bob Desk", &bob_pk, &bob_sk, 1, deadline);
+
+    // Audit Fix #4: Rotate vault admin ML-DSA-65 key (admin_nonce = 2 -> 3)
+    let rot_admin_msg = client.preview_rotate_admin_msg(&admin_pk2, &2, &deadline);
+    let rot_admin_sig = sign_pq(&env, &admin_sk, &rot_admin_msg);
+    client.rotate_admin_pq_key(&admin_pk2, &2, &deadline, &rot_admin_sig);
+
+    let alice_w: MuxedAddress = MuxedAddress::new(vault_id.clone(), 3001);
+    let bob_w: MuxedAddress = MuxedAddress::new(vault_id.clone(), 3002);
+    client.deposit_muxed(&depositor, &alice_w, &xlm, &600_000_000);
+    client.deposit_muxed(&depositor, &alice_w, &usdc, &600_000_000);
+
+    // Audit Fix #2: Set strict per-token limits ONLY for XLM (per_tx=200M, daily=250M); USDC remains independent!
+    let pol_msg = client.preview_token_policy_msg(&3001, &xlm, &200_000_000, &250_000_000, &0, &deadline);
+    let pol_sig = sign_pq(&env, &alice_sk, &pol_msg);
+    client.update_token_policy_pq(&3001, &xlm, &200_000_000, &250_000_000, &0, &deadline, &pol_sig);
+
+    // 1. Transfer 200M XLM internally #3001 -> #3002 (nonce 1)
+    let msg_xlm1 = client.preview_internal_msg(&3001, &3002, &xlm, &200_000_000, &1, &deadline);
+    let sig_xlm1 = sign_pq(&env, &alice_sk, &msg_xlm1);
+    let (a_xlm, b_xlm) = client.transfer_internal_pq(&3001, &bob_w, &xlm, &200_000_000, &1, &deadline, &sig_xlm1);
+    assert_eq!((a_xlm, b_xlm), (400_000_000, 200_000_000));
+
+    // Second 100M XLM same day exceeds 250M XLM daily limit -> REJECTED!
+    let msg_xlm2 = client.preview_internal_msg(&3001, &3002, &xlm, &100_000_000, &2, &deadline);
+    let sig_xlm2 = sign_pq(&env, &alice_sk, &msg_xlm2);
+    assert_eq!(
+        client.try_transfer_internal_pq(&3001, &bob_w, &xlm, &100_000_000, &2, &deadline, &sig_xlm2),
+        Err(Ok(VaultError::DailyLimitExceeded))
+    );
+
+    // Meanwhile 500M USDC withdrawal succeeds unaffected because USDC has its own isolated policy!
+    let out: MuxedAddress = Address::generate(&env).into();
+    let msg_usdc = client.preview_withdraw_message(&3001, &usdc, &out, &500_000_000, &2, &deadline);
+    let sig_usdc = sign_pq(&env, &alice_sk, &msg_usdc);
+    assert_eq!(client.withdraw_pq(&3001, &usdc, &out, &500_000_000, &2, &deadline, &sig_usdc), 100_000_000);
+
+    // 2. Direct out-of-band SAC W... deposit attributed with NEW rotated admin_sk2 (admin_nonce = 3)
+    TokenClient::new(&env, &xlm).transfer(&depositor, &bob_w, &150_000_000);
+    let ref1 = BytesN::from_array(&env, &[9u8; 32]);
+    let over_msg = client.preview_credit_direct_message(&3002, &xlm, &150_000_001, &ref1, &3, &deadline);
+    assert_eq!(
+        client.try_credit_direct_muxed_deposit(&3002, &xlm, &150_000_001, &ref1, &3, &deadline, &sign_pq(&env, &admin_sk2, &over_msg)),
+        Err(Ok(VaultError::ExceedsUnattributedSurplus))
+    );
+    let ok_attr = client.preview_credit_direct_message(&3002, &xlm, &150_000_000, &ref1, &3, &deadline);
+    assert_eq!(
+        client.credit_direct_muxed_deposit(&3002, &xlm, &150_000_000, &ref1, &3, &deadline, &sign_pq(&env, &admin_sk2, &ok_attr)),
+        350_000_000
+    );
+
+    // 3. Lockdown blocks key rotation & withdrawals until unfrozen
+    let msg_frz = client.preview_lockdown_message(&3001, &true, &3, &deadline);
+    client.set_lockdown(&3001, &true, &3, &deadline, &sign_pq(&env, &alice_sk, &msg_frz));
+
+    let msg_rot_frz = client.preview_rotate_key_message(&3001, &alice_pk2, &4, &deadline);
+    assert_eq!(
+        client.try_rotate_pq_key(&3001, &alice_pk2, &4, &deadline, &sign_pq(&env, &alice_sk, &msg_rot_frz)),
+        Err(Ok(VaultError::SubAccountFrozen))
+    );
+
+    // Unfreeze -> rotate key -> advance 25h -> withdraw with NEW ML-DSA-65 key!
+    let msg_unfrz = client.preview_lockdown_message(&3001, &false, &4, &deadline);
+    client.set_lockdown(&3001, &false, &4, &deadline, &sign_pq(&env, &alice_sk, &msg_unfrz));
+
+    let msg_rot = client.preview_rotate_key_message(&3001, &alice_pk2, &5, &deadline);
+    client.rotate_pq_key(&3001, &alice_pk2, &5, &deadline, &sign_pq(&env, &alice_sk, &msg_rot));
+
+    env.ledger().set_timestamp(1_800_000_000 + 90_000);
+    let dl2 = 1_800_095_000u64;
+    let msg_after = client.preview_withdraw_message(&3001, &xlm, &out, &150_000_000, &6, &dl2);
+    assert_eq!(
+        client.withdraw_pq(&3001, &xlm, &out, &150_000_000, &6, &dl2, &sign_pq(&env, &alice_sk2, &msg_after)),
+        250_000_000
+    );
+    assert!(client.audit_solvency(&xlm).is_solvent);
+    assert!(client.audit_solvency(&usdc).is_solvent);
+}
+
+#[test]
+fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
+    let (env, vault_id, client, admin_sk, xlm, usdc, depositor) = setup_env();
+    let (treasury_pk, treasury_sk) = gen_pq_keypair(&env);
+    let (session_ed_pk, session_ed_sk) = gen_ed_keypair(&env, [77u8; 32]);
+    let deadline = 1_800_003_600u64;
+    let session_expiry = 1_800_010_000u64;
+
+    // Namespace separation: managed registration MUST reject bit-63 derived range
+    let bad_id = DERIVED_SUB_ID_FLAG | 42;
+    let bad_label = String::from_str(&env, "Collision Attempt");
+    let bad_pop = sign_pq(&env, &treasury_sk, &client.preview_register_self_msg(&bad_id, &bad_label, &treasury_pk));
+    let bad_adm = sign_pq(&env, &admin_sk, &client.preview_register_managed_msg(&bad_id, &treasury_pk, &0, &deadline));
+    assert_eq!(
+        client.try_register_managed_sub(&bad_id, &bad_label, &treasury_pk, &bad_pop, &0, &deadline, &bad_adm),
+        Err(Ok(VaultError::InvalidSubAccountId))
+    );
+
+    // Register Institutional Treasury #1001 and deposit 1,000 XLM + 500 USDC
+    register_managed_helper(&env, &client, &admin_sk, 1001, "Institutional Treasury", &treasury_pk, &treasury_sk, 0, deadline);
+    let treasury_w: MuxedAddress = MuxedAddress::new(vault_id, 1001);
+    client.deposit_muxed(&depositor, &treasury_w, &xlm, &1_000_000_000);
+    client.deposit_muxed(&depositor, &treasury_w, &usdc, &500_000_000);
+
+    // Master ML-DSA-65 authorizes scoped Ed25519 operational key: XLM only, 50M/tx, 80M total
+    let auth_msg = client.preview_auth_session_msg(
+        &1001,
+        &session_ed_pk,
+        &xlm,
+        &50_000_000,
+        &80_000_000,
+        &session_expiry,
+        &0,
+        &deadline,
+    );
+    let auth_sig = sign_pq(&env, &treasury_sk, &auth_msg);
+    let sess = client.authorize_session_pq(
+        &1001,
+        &session_ed_pk,
+        &xlm,
+        &50_000_000,
+        &80_000_000,
+        &session_expiry,
+        &0,
+        &deadline,
+        &auth_sig,
+    );
+    assert_eq!(sess.max_total, 80_000_000);
+    assert!(!sess.revoked);
+
+    // Legitimate operational spend of 40M XLM via Ed25519 succeeds
+    let vendor: MuxedAddress = Address::generate(&env).into();
+    let spend1_msg = client.preview_session_spend_msg(&1001, &xlm, &vendor, &40_000_000, &0, &deadline);
+    let spend1_sig = sign_ed(&env, &session_ed_sk, &spend1_msg);
+    assert_eq!(
+        client.spend_session_ed25519(&1001, &xlm, &vendor, &40_000_000, &0, &deadline, &spend1_sig),
+        960_000_000
+    );
+
+    // QUANTUM BREACH: Shor's algorithm extracts session_ed_sk!
+    let attacker: MuxedAddress = Address::generate(&env).into();
+
+    // Attack 1: Try to drain full 960M XLM -> BLOCKED by max_per_tx!
+    let drain_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &960_000_000, &1, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&1001, &xlm, &attacker, &960_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &drain_msg)),
+        Err(Ok(VaultError::SessionLimitExceeded))
+    );
+
+    // Attack 2: Try 50M XLM (fits per-tx, exceeds 80M cumulative cap) -> BLOCKED!
+    let over_cap_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &50_000_000, &1, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&1001, &xlm, &attacker, &50_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &over_cap_msg)),
+        Err(Ok(VaultError::SessionLimitExceeded))
+    );
+
+    // Attack 3: Try to steal USDC using XLM-scoped session -> BLOCKED!
+    let wrong_tok_msg = client.preview_session_spend_msg(&1001, &usdc, &attacker, &10_000_000, &1, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&1001, &usdc, &attacker, &10_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &wrong_tok_msg)),
+        Err(Ok(VaultError::SessionTokenMismatch))
+    );
+
+    // DEFENSE: 1-TX Master ML-DSA-65 Kill Switch revokes compromised Ed25519 key permanently!
+    let rev_msg = client.preview_revoke_session_msg(&1001, &1, &deadline);
+    client.revoke_session_pq(&1001, &1, &deadline, &sign_pq(&env, &treasury_sk, &rev_msg));
+
+    // Attack 4: Even 1 stroop with stolen Ed25519 key -> PERMANENTLY REVOKED!
+    let dust_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &1, &1, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&1001, &xlm, &attacker, &1, &1, &deadline, &sign_ed(&env, &session_ed_sk, &dust_msg)),
+        Err(Ok(VaultError::SessionRevoked))
+    );
+
+    // 96% of Treasury XLM + 100% of USDC remain completely intact and solvent!
+    let stats = client.get_vault_stats();
+    assert_eq!(stats.total_session_spends, 1);
+    assert!(client.audit_solvency(&xlm).is_solvent);
+    assert!(client.audit_solvency(&usdc).is_solvent);
+}
