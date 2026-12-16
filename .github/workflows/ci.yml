@@ -14,10 +14,31 @@ jobs:
         with:
           targets: wasm32v1-none
       - uses: Swatinem/rust-cache@v2
-      - name: Run Rust unit & adversarial tests
+      - name: Install stellar-cli v30.1.0 (Protocol 30)
+        run: |
+          curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz -o /tmp/stellar-cli.tar.gz
+          tar -xzf /tmp/stellar-cli.tar.gz -C /usr/local/bin
+          stellar --version
+      - name: Run Rust unit & adversarial security tests (8/8)
         run: cargo test --workspace
-      - name: Check Protocol 30 WASM compilation
-        run: cargo build --workspace --release --target wasm32v1-none
+      - name: Build optimized Protocol 30 WASM binaries
+        run: stellar contract build
+
+  live-testnet-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci
+      - name: Verify live Stellar Testnet contracts, solvency & 12 TXs
+        run: node verify-live-testnet.mjs
 
   web-build:
     runs-on: ubuntu-latest

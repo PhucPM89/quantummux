@@ -94,6 +94,29 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
               </div>
             </div>
           </div>
+
+          {/* Live On-Chain __check_auth Proof Banner */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-3.5 text-xs">
+            <div>
+              <div className="font-semibold text-emerald-300">
+                🔥 LIVE ON-CHAIN __check_auth PROOF (Protocol 30 sorobanCredentialsAddressV2)
+              </div>
+              <p className="mt-0.5 text-slate-300">
+                This <span className="mono">PqAccount</span> authorized a live 5 XLM CAP-84{" "}
+                <span className="mono">W...</span> deposit into QuantumMux #1002 using BOTH Ed25519 + ML-DSA-65 for
+                just <strong className="text-white">0.00308 XLM</strong> resource fee!
+              </p>
+            </div>
+            <a
+              href={DEPLOYMENT.contracts.pqAccount.liveCheckAuthExplorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mono inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              Verify TX {DEPLOYMENT.contracts.pqAccount.liveCheckAuthTxHash.slice(0, 8)}...{" "}
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
 
         <div className="rounded-xl border border-emerald-500/25 bg-[#0b1120] p-5">

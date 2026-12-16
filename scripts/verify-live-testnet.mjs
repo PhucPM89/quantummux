@@ -84,11 +84,16 @@ async function main() {
     `  ✅ Solvency Invariant: live=${Number(sol.live_balance) / 1e7} XLM >= accounted=${Number(sol.total_accounted) / 1e7} XLM (unattributed=${Number(sol.unattributed_direct_deposits) / 1e7} XLM)`
   );
 
-  // 3. Verify revoked session key on #1001
+  // 3. Verify revoked session key & 2-of-3 Post-Quantum Guardians on #1001
   const sess = await readContract(qmux, "get_session", [nativeToScVal(1001n, { type: "u64" })]);
   assert(sess && sess.revoked === true, "Expected #1001 session key to be permanently revoked");
   console.log(
     `  ✅ #1001 Session Key Kill Switch Verified: spent=${Number(sess.spent) / 1e7} XLM / max=${Number(sess.max_total) / 1e7} XLM | revoked=${sess.revoked}`
+  );
+  const guardians = await readContract(qmux, "get_guardians", [nativeToScVal(1001n, { type: "u64" })]);
+  assert(guardians && Number(guardians.threshold) === 2 && guardians.guardian_pk_hashes.length === 3, "Expected 2-of-3 PQ Guardians on #1001");
+  console.log(
+    `  ✅ #1001 Post-Quantum Guardians Verified: ${guardians.threshold}-of-${guardians.guardian_pk_hashes.length} ML-DSA-65 | timelock=${guardians.timelock_seconds}s`
   );
 
   // 4. Verify Vault Stats

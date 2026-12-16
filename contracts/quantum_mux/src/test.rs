@@ -409,3 +409,103 @@ fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
     assert!(client.audit_solvency(&xlm).is_solvent);
     assert!(client.audit_solvency(&usdc).is_solvent);
 }
+
+#[test]
+fn test_amortized_batch_pq_clearing_and_2of3_guardian_recovery() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (treasury_pk, treasury_sk) = gen_pq_keypair(&env);
+    let (r1_pk, r1_sk) = gen_pq_keypair(&env);
+    let (r2_pk, r2_sk) = gen_pq_keypair(&env);
+    let (r3_pk, r3_sk) = gen_pq_keypair(&env);
+    let (g1_pk, g1_sk) = gen_pq_keypair(&env);
+    let (g2_pk, g2_sk) = gen_pq_keypair(&env);
+    let (g3_pk, _g3_sk) = gen_pq_keypair(&env);
+    let (new_master_pk, new_master_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 5001, "Payroll Treasury", &treasury_pk, &treasury_sk, 0, deadline);
+    register_managed_helper(&env, &client, &admin_sk, 5002, "Desk Alpha", &r1_pk, &r1_sk, 1, deadline);
+    register_managed_helper(&env, &client, &admin_sk, 5003, "Desk Beta", &r2_pk, &r2_sk, 2, deadline);
+    register_managed_helper(&env, &client, &admin_sk, 5004, "Desk Gamma", &r3_pk, &r3_sk, 3, deadline);
+
+    let w_treasury: MuxedAddress = MuxedAddress::new(vault_id.clone(), 5001);
+    client.deposit_muxed(&depositor, &w_treasury, &xlm, &1_000_000_000);
+
+    // 1. AMORTIZED BATCH PQ CLEARING: 1 single 3,309B ML-DSA-65 sig settles 3 sub-accounts atomically!
+    let mut legs = soroban_sdk::Vec::new(&env);
+    legs.push_back(BatchTransferLeg {
+        to_muxed: MuxedAddress::new(vault_id.clone(), 5002),
+        amount: 100_000_000,
+    });
+    legs.push_back(BatchTransferLeg {
+        to_muxed: MuxedAddress::new(vault_id.clone(), 5003),
+        amount: 200_000_000,
+    });
+    legs.push_back(BatchTransferLeg {
+        to_muxed: MuxedAddress::new(vault_id.clone(), 5004),
+        amount: 150_000_000,
+    });
+
+    let batch_msg = client.preview_batch_internal_msg(&5001, &xlm, &legs, &0, &deadline);
+    let batch_sig = sign_pq(&env, &treasury_sk, &batch_msg);
+    let rem_bal = client.batch_transfer_internal_pq(&5001, &xlm, &legs, &0, &deadline, &batch_sig);
+    assert_eq!(rem_bal, 550_000_000);
+    assert_eq!(client.get_sub_balance(&5002, &xlm), 100_000_000);
+    assert_eq!(client.get_sub_balance(&5003, &xlm), 200_000_000);
+    assert_eq!(client.get_sub_balance(&5004, &xlm), 150_000_000);
+    assert_eq!(client.get_vault_stats().total_internal_clearings, 3);
+    assert!(client.audit_solvency(&xlm).is_solvent);
+
+    // 2. M-OF-N POST-QUANTUM GUARDIAN RECOVERY (2-of-3 ML-DSA-65 + 3600s Timelock)
+    let h1: BytesN<32> = env.crypto().sha256(&g1_pk.clone().into()).into();
+    let h2: BytesN<32> = env.crypto().sha256(&g2_pk.clone().into()).into();
+    let h3: BytesN<32> = env.crypto().sha256(&g3_pk.clone().into()).into();
+
+    let mut g_hashes = soroban_sdk::Vec::new(&env);
+    g_hashes.push_back(h1);
+    g_hashes.push_back(h2);
+    g_hashes.push_back(h3);
+
+    let set_g_msg = client.preview_set_guardians_msg(&5001, &g_hashes, &2, &3600, &1, &deadline);
+    let cfg = client.set_guardians_pq(&5001, &g_hashes, &2, &3600, &1, &deadline, &sign_pq(&env, &treasury_sk, &set_g_msg));
+    assert_eq!(cfg.threshold, 2);
+
+    // Duplicate guardian approval MUST be rejected!
+    let rec_msg = client.preview_init_recovery_msg(&5001, &new_master_pk, &2, &deadline);
+    let g1_sig = sign_pq(&env, &g1_sk, &rec_msg);
+    let mut dup_apps = soroban_sdk::Vec::new(&env);
+    dup_apps.push_back(GuardianApproval { guardian_pk: g1_pk.clone(), signature: g1_sig.clone() });
+    dup_apps.push_back(GuardianApproval { guardian_pk: g1_pk.clone(), signature: g1_sig.clone() });
+    assert_eq!(
+        client.try_initiate_recovery_pq(&5001, &new_master_pk, &dup_apps, &deadline),
+        Err(Ok(VaultError::DuplicateGuardianApproval))
+    );
+
+    // Valid 2-of-3 distinct ML-DSA-65 guardians initiate timelocked recovery
+    let g2_sig = sign_pq(&env, &g2_sk, &rec_msg);
+    let mut valid_apps = soroban_sdk::Vec::new(&env);
+    valid_apps.push_back(GuardianApproval { guardian_pk: g1_pk, signature: g1_sig });
+    valid_apps.push_back(GuardianApproval { guardian_pk: g2_pk, signature: g2_sig });
+    let req = client.initiate_recovery_pq(&5001, &new_master_pk, &valid_apps, &deadline);
+    assert_eq!(req.approvals_count, 2);
+
+    // Executing before timelock elapses MUST fail
+    assert_eq!(
+        client.try_execute_recovery_pq(&5001),
+        Err(Ok(VaultError::RecoveryTimelockNotElapsed))
+    );
+
+    // Advance ledger past 3600s timelock -> execute recovery -> new ML-DSA-65 key controls #5001!
+    env.ledger().set_timestamp(1_800_000_000 + 3601);
+    client.execute_recovery_pq(&5001);
+    assert!(client.get_recovery(&5001).is_none());
+
+    let out: MuxedAddress = Address::generate(&env).into();
+    let dl2 = 1_800_010_000u64;
+    let wd_msg = client.preview_withdraw_message(&5001, &xlm, &out, &50_000_000, &3, &dl2);
+    assert_eq!(
+        client.withdraw_pq(&5001, &xlm, &out, &50_000_000, &3, &dl2, &sign_pq(&env, &new_master_sk, &wd_msg)),
+        500_000_000
+    );
+    assert!(client.audit_solvency(&xlm).is_solvent);
+}

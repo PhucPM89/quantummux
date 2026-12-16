@@ -323,20 +323,70 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
         </div>
       </div>
 
+      {/* v2.0 Institutional Highlights: Batch PQ Amortization + 2-of-3 PQ Guardians */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-sky-500/25 bg-[#0b1120] p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-sky-300">
+              AMORTIZED BATCH PQ CLEARING (v2.0)
+            </span>
+            <a
+              href={DEPLOYMENT.transactions[4].explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mono inline-flex items-center gap-1 text-sky-400 hover:underline"
+            >
+              Live Batch TX <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <p className="mt-1.5 text-slate-300">
+            <span className="mono text-white">batch_transfer_internal_pq</span> settles up to{" "}
+            <strong className="text-white">16 virtual W... sub-accounts</strong> under ONE single{" "}
+            <span className="mono">3,309 B</span> ML-DSA-65 signature — compressing post-quantum overhead to{" "}
+            <strong className="text-emerald-300">~206 bytes / recipient</strong>!
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-purple-500/25 bg-[#0b1120] p-4 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-purple-300">
+              M-OF-N POST-QUANTUM GUARDIAN RECOVERY (#1001)
+            </span>
+            <a
+              href={DEPLOYMENT.transactions[6].explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mono inline-flex items-center gap-1 text-purple-300 hover:underline"
+            >
+              Live Guardian TX <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+          <p className="mt-1.5 text-slate-300">
+            Active on Treasury #1001:{" "}
+            <strong className="text-white">
+              {DEPLOYMENT.guardians1001.threshold}-of-{DEPLOYMENT.guardians1001.totalGuardians} ML-DSA-65 Guardians
+            </strong>{" "}
+            with a <span className="mono text-amber-300">{DEPLOYMENT.guardians1001.timelockSeconds}s</span>{" "}
+            timelock &amp; owner veto (`cancel_recovery_pq`), eliminating single-key institutional loss risk.
+          </p>
+        </div>
+      </div>
+
       {/* Verifiable Stellar Testnet Transactions Ledger */}
       <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-white">
-              9 Verifiable Protocol 30 Live Testnet Transactions
+              {DEPLOYMENT.transactions.length} Verifiable Protocol 30 Live Testnet Transactions
             </h3>
             <p className="text-xs text-slate-400">
-              Every transaction below was signed with real <span className="mono">@noble/post-quantum</span>{" "}
-              ML-DSA-65 / Ed25519 keys and finalized on Stellar Testnet.
+              Signed with real <span className="mono">@noble/post-quantum</span> ML-DSA-65 &amp; Ed25519 keys —
+              including Amortized Batch PQ Clearing, 2-of-3 Guardians, and live{" "}
+              <span className="mono">PqAccount::__check_auth</span>!
             </p>
           </div>
           <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
-            9 / 9 FINALIZED
+            {DEPLOYMENT.transactions.length} / {DEPLOYMENT.transactions.length} FINALIZED
           </span>
         </div>
 

@@ -44,10 +44,11 @@ export async function GET() {
     const xlm = DEPLOYMENT.xlmSacAddress;
     const account = await server.getAccount(DEPLOYMENT.deployerAddress);
 
-    const [solvency, stats, session1001, pqState, ...subResults] = await Promise.all([
+    const [solvency, stats, session1001, guardians1001, pqState, ...subResults] = await Promise.all([
       readContract(account, qmux, "audit_solvency", [Address.fromString(xlm).toScVal()]),
       readContract(account, qmux, "get_vault_stats"),
       readContract(account, qmux, "get_session", [nativeToScVal(1001n, { type: "u64" })]),
+      readContract(account, qmux, "get_guardians", [nativeToScVal(1001n, { type: "u64" })]),
       readContract(account, pqAcct, "get_state"),
       ...DEPLOYMENT.subAccounts.map(async (sub) => {
         const sid = BigInt(sub.subId);
@@ -97,6 +98,16 @@ export async function GET() {
             nonce: session1001.nonce.toString(),
             expiresAt: session1001.expires_at.toString(),
             revoked: Boolean(session1001.revoked),
+          }
+        : null,
+      guardians1001: guardians1001
+        ? {
+            threshold: Number(guardians1001.threshold),
+            totalGuardians: guardians1001.guardian_pk_hashes.length,
+            timelockSeconds: Number(guardians1001.timelock_seconds),
+            guardianHashPrefixes: guardians1001.guardian_pk_hashes.map((b: Uint8Array) =>
+              Buffer.from(b).subarray(0, 12).toString("hex")
+            ),
           }
         : null,
       pqAccountState: {

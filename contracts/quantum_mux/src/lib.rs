@@ -2,13 +2,15 @@
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, xdr::ToXdr, Address,
-    Bytes, BytesN, Env, MuxedAddress, String,
+    Bytes, BytesN, Env, MuxedAddress, String, Vec,
 };
 
 pub const ML_DSA_65_PK_LEN: usize = 1952;
 pub const ML_DSA_65_SIG_LEN: usize = 3309;
 pub const FIPS204_CONTEXT: &[u8] = b"QuantumMux:v1";
 pub const DAY_SECONDS: u64 = 86_400;
+pub const MAX_BATCH_LEGS: u32 = 16;
+pub const MAX_GUARDIANS: u32 = 5;
 /// Bit 63 partitions the 64-bit CAP-84 `W...` sub-account namespace:
 /// - `[1, 2^63 - 1]`: institutional managed sub-accounts (admin + owner dual ML-DSA-65)
 /// - `[2^63, 2^64 - 1]`: permissionless self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)`)
@@ -48,6 +50,12 @@ pub enum VaultError {
     SessionTokenMismatch = 23,
     SessionLimitExceeded = 24,
     InvalidSessionConfig = 25,
+    InvalidBatch = 26,
+    InvalidGuardianConfig = 27,
+    GuardianNotFound = 28,
+    RecoveryNotActive = 29,
+    RecoveryTimelockNotElapsed = 30,
+    DuplicateGuardianApproval = 31,
 }
 
 #[contracttype]
@@ -90,6 +98,40 @@ pub struct SessionKey {
     pub revoked: bool,
 }
 
+/// Single transfer leg inside an amortized `batch_transfer_internal_pq` clearing.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchTransferLeg {
+    pub to_muxed: MuxedAddress,
+    pub amount: i128,
+}
+
+/// Post-Quantum M-of-N Guardian set for institutional key recovery (stored as SHA-256 key hashes
+/// to keep persistent storage ultra-compact while still verifying full 1,952-byte ML-DSA-65 keys).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardianConfig {
+    pub guardian_pk_hashes: Vec<BytesN<32>>,
+    pub threshold: u32,
+    pub timelock_seconds: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardianApproval {
+    pub guardian_pk: BytesN<1952>,
+    pub signature: BytesN<3309>,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryRequest {
+    pub new_pq_pk: BytesN<1952>,
+    pub initiated_at: u64,
+    pub executable_at: u64,
+    pub approvals_count: u32,
+}
+
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SolvencyReport {
@@ -127,6 +169,8 @@ enum DataKey {
     SubBalance(u64, Address),
     TokenPolicy(u64, Address),
     Session(u64),
+    Guardians(u64),
+    Recovery(u64),
     TotalAccounted(Address),
     AttributedRef(BytesN<32>),
 }
@@ -264,6 +308,53 @@ pub struct SessionRevoked {
     pub nonce: u64,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchPqClearingSettled {
+    #[topic]
+    pub from_sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub leg_count: u32,
+    pub total_amount: i128,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardiansConfigured {
+    #[topic]
+    pub sub_id: u64,
+    pub guardian_count: u32,
+    pub threshold: u32,
+    pub timelock_seconds: u64,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryInitiated {
+    #[topic]
+    pub sub_id: u64,
+    pub executable_at: u64,
+    pub approvals_count: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryExecuted {
+    #[topic]
+    pub sub_id: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecoveryCancelled {
+    #[topic]
+    pub sub_id: u64,
+    pub nonce: u64,
+}
+
 fn bump_instance(env: &Env) {
     env.storage()
         .instance()
@@ -354,6 +445,50 @@ fn write_session(env: &Env, sub_id: u64, session: &SessionKey) {
     env.storage()
         .persistent()
         .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_guardians(env: &Env, sub_id: u64) -> Option<GuardianConfig> {
+    let key = DataKey::Guardians(sub_id);
+    if let Some(cfg) = env.storage().persistent().get::<DataKey, GuardianConfig>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        Some(cfg)
+    } else {
+        None
+    }
+}
+
+fn write_guardians(env: &Env, sub_id: u64, cfg: &GuardianConfig) {
+    let key = DataKey::Guardians(sub_id);
+    env.storage().persistent().set(&key, cfg);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_recovery(env: &Env, sub_id: u64) -> Option<RecoveryRequest> {
+    let key = DataKey::Recovery(sub_id);
+    if let Some(req) = env.storage().persistent().get::<DataKey, RecoveryRequest>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        Some(req)
+    } else {
+        None
+    }
+}
+
+fn write_recovery(env: &Env, sub_id: u64, req: &RecoveryRequest) {
+    let key = DataKey::Recovery(sub_id);
+    env.storage().persistent().set(&key, req);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn remove_recovery(env: &Env, sub_id: u64) {
+    env.storage().persistent().remove(&DataKey::Recovery(sub_id));
 }
 
 fn read_total_accounted(env: &Env, token: &Address) -> i128 {
@@ -685,6 +820,79 @@ fn build_session_spend_payload(
     }
     append_i128_be(&mut msg, amount);
     append_u64_be(&mut msg, session_nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_batch_internal_payload(
+    env: &Env,
+    from_sub_id: u64,
+    token: &Address,
+    legs: &Vec<BatchTransferLeg>,
+    nonce: u64,
+    deadline: u64,
+) -> Result<Bytes, VaultError> {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:BATCH_INTERNAL:");
+    append_u64_be(&mut msg, from_sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    msg.extend_from_slice(&legs.len().to_be_bytes());
+    for leg in legs.iter() {
+        let to_sub_id = extract_vault_sub_id(env, &leg.to_muxed)?;
+        append_u64_be(&mut msg, to_sub_id);
+        append_i128_be(&mut msg, leg.amount);
+    }
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    Ok(msg)
+}
+
+fn build_set_guardians_payload(
+    env: &Env,
+    sub_id: u64,
+    guardian_pk_hashes: &Vec<BytesN<32>>,
+    threshold: u32,
+    timelock_seconds: u64,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:SET_GUARDIANS:");
+    append_u64_be(&mut msg, sub_id);
+    msg.extend_from_slice(&guardian_pk_hashes.len().to_be_bytes());
+    for h in guardian_pk_hashes.iter() {
+        msg.extend_from_slice(&h.to_array());
+    }
+    msg.extend_from_slice(&threshold.to_be_bytes());
+    append_u64_be(&mut msg, timelock_seconds);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_initiate_recovery_payload(
+    env: &Env,
+    sub_id: u64,
+    new_pq_pk: &BytesN<1952>,
+    sub_nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:INIT_RECOVERY:");
+    append_u64_be(&mut msg, sub_id);
+    let new_hash = env.crypto().sha256(&new_pq_pk.clone().into());
+    msg.extend_from_slice(&new_hash.to_array());
+    append_u64_be(&mut msg, sub_nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_cancel_recovery_payload(
+    env: &Env,
+    sub_id: u64,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V1:CANCEL_RECOVERY:");
+    append_u64_be(&mut msg, sub_id);
+    append_u64_be(&mut msg, nonce);
     append_u64_be(&mut msg, deadline);
     msg
 }
@@ -1574,6 +1782,322 @@ impl QuantumMux {
         Ok(())
     }
 
+    /// Amortized Post-Quantum Batch Clearing: executes up to 16 internal CAP-84 `W...`
+    /// sub-account transfers under ONE single 3,309-byte NIST FIPS-204 ML-DSA-65 signature,
+    /// compressing post-quantum signature overhead down to ~206 bytes/recipient while keeping
+    /// the omnibus vault's total solvency invariant mathematically exact.
+    pub fn batch_transfer_internal_pq(
+        env: Env,
+        from_sub_id: u64,
+        token: Address,
+        legs: Vec<BatchTransferLeg>,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        let leg_count = legs.len();
+        if leg_count == 0 || leg_count > MAX_BATCH_LEGS {
+            return Err(VaultError::InvalidBatch);
+        }
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+
+        let mut from_sub = read_sub_account(&env, from_sub_id)?;
+        if from_sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != from_sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let mut total_amount: i128 = 0;
+        for leg in legs.iter() {
+            if leg.amount <= 0 {
+                return Err(VaultError::InvalidAmount);
+            }
+            let to_sub_id = extract_vault_sub_id(&env, &leg.to_muxed)?;
+            if to_sub_id == from_sub_id {
+                return Err(VaultError::SelfTransferNotAllowed);
+            }
+            let _ = read_sub_account(&env, to_sub_id)?;
+            total_amount = total_amount
+                .checked_add(leg.amount)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+        }
+
+        let payload =
+            build_batch_internal_payload(&env, from_sub_id, &token, &legs, nonce, deadline)?;
+        verify_ml_dsa_65(&env, &from_sub.pq_pk, &payload, &pq_sig);
+
+        let from_bal = read_sub_balance(&env, from_sub_id, &token);
+        if total_amount > from_bal {
+            return Err(VaultError::InsufficientBalance);
+        }
+        check_and_record_token_spend(&env, from_sub_id, &token, total_amount)?;
+
+        let new_from_bal = from_bal
+            .checked_sub(total_amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_balance(&env, from_sub_id, &token, new_from_bal);
+
+        for leg in legs.iter() {
+            let to_sub_id = extract_vault_sub_id(&env, &leg.to_muxed)?;
+            let to_bal = read_sub_balance(&env, to_sub_id, &token);
+            let new_to_bal = to_bal
+                .checked_add(leg.amount)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            write_sub_balance(&env, to_sub_id, &token, new_to_bal);
+        }
+
+        from_sub.nonce = from_sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        from_sub.total_internal_transfers = from_sub
+            .total_internal_transfers
+            .checked_add(leg_count)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &from_sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        let prev_clearings: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalInternalClearings)
+            .unwrap_or(0);
+        let next_clearings = prev_clearings
+            .checked_add(leg_count as u64)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::TotalInternalClearings, &next_clearings);
+
+        BatchPqClearingSettled {
+            from_sub_id,
+            token,
+            leg_count,
+            total_amount,
+            nonce,
+        }
+        .publish(&env);
+
+        Ok(new_from_bal)
+    }
+
+    /// Configures an M-of-N Post-Quantum Guardian set (SHA-256 hashes of guardian ML-DSA-65
+    /// public keys) and timelock for institutional key recovery on `sub_id`.
+    pub fn set_guardians_pq(
+        env: Env,
+        sub_id: u64,
+        guardian_pk_hashes: Vec<BytesN<32>>,
+        threshold: u32,
+        timelock_seconds: u64,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<GuardianConfig, VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let g_len = guardian_pk_hashes.len();
+        if g_len == 0 || g_len > MAX_GUARDIANS || threshold == 0 || threshold > g_len {
+            return Err(VaultError::InvalidGuardianConfig);
+        }
+        // Reject duplicate guardian hashes so M-of-N threshold cannot be bypassed.
+        for i in 0..g_len {
+            let hi = guardian_pk_hashes.get(i).unwrap();
+            for j in (i + 1)..g_len {
+                if hi == guardian_pk_hashes.get(j).unwrap() {
+                    return Err(VaultError::InvalidGuardianConfig);
+                }
+            }
+        }
+
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_set_guardians_payload(
+            &env,
+            sub_id,
+            &guardian_pk_hashes,
+            threshold,
+            timelock_seconds,
+            nonce,
+            deadline,
+        );
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let cfg = GuardianConfig {
+            guardian_pk_hashes,
+            threshold,
+            timelock_seconds,
+        };
+        write_guardians(&env, sub_id, &cfg);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        GuardiansConfigured {
+            sub_id,
+            guardian_count: g_len,
+            threshold,
+            timelock_seconds,
+            nonce,
+        }
+        .publish(&env);
+
+        Ok(cfg)
+    }
+
+    /// Initiates timelocked Post-Quantum key recovery by verifying `M` distinct ML-DSA-65
+    /// guardian signatures natively inside Stellar Protocol 30 CAP-87 host.
+    pub fn initiate_recovery_pq(
+        env: Env,
+        sub_id: u64,
+        new_pq_pk: BytesN<1952>,
+        approvals: Vec<GuardianApproval>,
+        deadline: u64,
+    ) -> Result<RecoveryRequest, VaultError> {
+        bump_instance(&env);
+        let now = env.ledger().timestamp();
+        if now > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let sub = read_sub_account(&env, sub_id)?;
+        if new_pq_pk == sub.pq_pk {
+            return Err(VaultError::IdenticalKeyRotation);
+        }
+        let cfg = read_guardians(&env, sub_id).ok_or(VaultError::GuardianNotFound)?;
+        let app_len = approvals.len();
+        if app_len < cfg.threshold || app_len > MAX_GUARDIANS {
+            return Err(VaultError::InvalidGuardianConfig);
+        }
+
+        let payload = build_initiate_recovery_payload(&env, sub_id, &new_pq_pk, sub.nonce, deadline);
+        let mut seen: Vec<BytesN<32>> = Vec::new(&env);
+
+        for approval in approvals.iter() {
+            let pk_hash: BytesN<32> = env.crypto().sha256(&approval.guardian_pk.clone().into()).into();
+            // Ensure guardian is registered
+            let mut registered = false;
+            for gh in cfg.guardian_pk_hashes.iter() {
+                if gh == pk_hash {
+                    registered = true;
+                    break;
+                }
+            }
+            if !registered {
+                return Err(VaultError::GuardianNotFound);
+            }
+            // Ensure distinct guardians
+            for s in seen.iter() {
+                if s == pk_hash {
+                    return Err(VaultError::DuplicateGuardianApproval);
+                }
+            }
+            seen.push_back(pk_hash);
+
+            verify_ml_dsa_65(&env, &approval.guardian_pk, &payload, &approval.signature);
+            increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+        }
+
+        let executable_at = now
+            .checked_add(cfg.timelock_seconds)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let req = RecoveryRequest {
+            new_pq_pk,
+            initiated_at: now,
+            executable_at,
+            approvals_count: app_len,
+        };
+        write_recovery(&env, sub_id, &req);
+
+        RecoveryInitiated {
+            sub_id,
+            executable_at,
+            approvals_count: app_len,
+        }
+        .publish(&env);
+
+        Ok(req)
+    }
+
+    /// Allows the legitimate Master ML-DSA-65 key owner to cancel an active recovery request
+    /// before the timelock elapses (protects against colluding guardians).
+    pub fn cancel_recovery_pq(
+        env: Env,
+        sub_id: u64,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<(), VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        if read_recovery(&env, sub_id).is_none() {
+            return Err(VaultError::RecoveryNotActive);
+        }
+
+        let payload = build_cancel_recovery_payload(&env, sub_id, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        remove_recovery(&env, sub_id);
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        RecoveryCancelled { sub_id, nonce }.publish(&env);
+        Ok(())
+    }
+
+    /// Finalizes timelocked Post-Quantum recovery once `now >= executable_at`, rotating the
+    /// sub-account's Master ML-DSA-65 key, unfreezing it, and revoking any active Ed25519 session.
+    pub fn execute_recovery_pq(env: Env, sub_id: u64) -> Result<(), VaultError> {
+        bump_instance(&env);
+        let req = read_recovery(&env, sub_id).ok_or(VaultError::RecoveryNotActive)?;
+        if env.ledger().timestamp() < req.executable_at {
+            return Err(VaultError::RecoveryTimelockNotElapsed);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        sub.pq_pk = req.new_pq_pk;
+        sub.frozen = false;
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        remove_recovery(&env, sub_id);
+
+        // Revoke any old Ed25519 session key automatically on key recovery
+        if let Some(mut sess) = read_session(&env, sub_id) {
+            sess.revoked = true;
+            write_session(&env, sub_id, &sess);
+        }
+
+        RecoveryExecuted { sub_id }.publish(&env);
+        Ok(())
+    }
+
     // ---- Read-Only Audit, State & Exact Canonical Payload Previews ----
 
     pub fn audit_solvency(env: Env, token: Address) -> SolvencyReport {
@@ -1610,6 +2134,14 @@ impl QuantumMux {
 
     pub fn get_session(env: Env, sub_id: u64) -> Option<SessionKey> {
         read_session(&env, sub_id)
+    }
+
+    pub fn get_guardians(env: Env, sub_id: u64) -> Option<GuardianConfig> {
+        read_guardians(&env, sub_id)
+    }
+
+    pub fn get_recovery(env: Env, sub_id: u64) -> Option<RecoveryRequest> {
+        read_recovery(&env, sub_id)
     }
 
     pub fn get_vault_stats(env: Env) -> VaultStats {
@@ -1794,6 +2326,56 @@ impl QuantumMux {
         deadline: u64,
     ) -> Bytes {
         build_session_spend_payload(&env, sub_id, &token, &to, amount, session_nonce, deadline)
+    }
+
+    pub fn preview_batch_internal_msg(
+        env: Env,
+        from_sub_id: u64,
+        token: Address,
+        legs: Vec<BatchTransferLeg>,
+        nonce: u64,
+        deadline: u64,
+    ) -> Result<Bytes, VaultError> {
+        build_batch_internal_payload(&env, from_sub_id, &token, &legs, nonce, deadline)
+    }
+
+    pub fn preview_set_guardians_msg(
+        env: Env,
+        sub_id: u64,
+        guardian_pk_hashes: Vec<BytesN<32>>,
+        threshold: u32,
+        timelock_seconds: u64,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_set_guardians_payload(
+            &env,
+            sub_id,
+            &guardian_pk_hashes,
+            threshold,
+            timelock_seconds,
+            nonce,
+            deadline,
+        )
+    }
+
+    pub fn preview_init_recovery_msg(
+        env: Env,
+        sub_id: u64,
+        new_pq_pk: BytesN<1952>,
+        sub_nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_initiate_recovery_payload(&env, sub_id, &new_pq_pk, sub_nonce, deadline)
+    }
+
+    pub fn preview_cancel_recovery_msg(
+        env: Env,
+        sub_id: u64,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_cancel_recovery_payload(&env, sub_id, nonce, deadline)
     }
 }
 
