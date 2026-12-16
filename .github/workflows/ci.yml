@@ -19,7 +19,7 @@ jobs:
           curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz -o /tmp/stellar-cli.tar.gz
           tar -xzf /tmp/stellar-cli.tar.gz -C /usr/local/bin
           stellar --version
-      - name: Run Rust unit & adversarial security tests (8/8)
+      - name: Run Rust unit & adversarial security tests (10/10)
         run: cargo test --workspace
       - name: Build optimized Protocol 30 WASM binaries
         run: stellar contract build

@@ -93,6 +93,7 @@ pub struct SessionKey {
     pub max_per_tx: i128,
     pub max_total: i128,
     pub spent: i128,
+    pub epoch: u64,
     pub nonce: u64,
     pub expires_at: u64,
     pub revoked: bool,
@@ -801,6 +802,7 @@ fn build_session_spend_payload(
     token: &Address,
     to: &MuxedAddress,
     amount: i128,
+    session_epoch: u64,
     session_nonce: u64,
     deadline: u64,
 ) -> Bytes {
@@ -819,6 +821,7 @@ fn build_session_spend_payload(
         }
     }
     append_i128_be(&mut msg, amount);
+    append_u64_be(&mut msg, session_epoch);
     append_u64_be(&mut msg, session_nonce);
     append_u64_be(&mut msg, deadline);
     msg
@@ -1454,6 +1457,8 @@ impl QuantumMux {
             .checked_add(1)
             .ok_or(VaultError::ArithmeticOverflow)?;
         write_sub_account(&env, &sub);
+        // Audit v2.1 Fix A: Rotating the master PQ key automatically cancels any stale pending recovery.
+        remove_recovery(&env, sub_id);
         increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
 
         PqKeyRotated { sub_id, nonce }.publish(&env);
@@ -1599,12 +1604,19 @@ impl QuantumMux {
         );
         verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
 
+        // Audit v2.1 Fix B: Monotonic session epoch prevents cross-session replay even if the
+        // exact same Ed25519 key is later re-authorized before an older spend deadline expires.
+        let next_epoch = match read_session(&env, sub_id) {
+            Some(prev) => prev.epoch.checked_add(1).ok_or(VaultError::ArithmeticOverflow)?,
+            None => 1,
+        };
         let session = SessionKey {
             ed25519_pk: ed25519_pk.clone(),
             token: token.clone(),
             max_per_tx,
             max_total,
             spent: 0,
+            epoch: next_epoch,
             nonce: 0,
             expires_at,
             revoked: false,
@@ -1686,8 +1698,16 @@ impl QuantumMux {
             return Err(VaultError::SessionLimitExceeded);
         }
 
-        let payload =
-            build_session_spend_payload(&env, sub_id, &token, &to, amount, session_nonce, deadline);
+        let payload = build_session_spend_payload(
+            &env,
+            sub_id,
+            &token,
+            &to,
+            amount,
+            session.epoch,
+            session_nonce,
+            deadline,
+        );
         env.crypto()
             .ed25519_verify(&session.ed25519_pk, &payload, &ed_sig);
 
@@ -1941,6 +1961,8 @@ impl QuantumMux {
             timelock_seconds,
         };
         write_guardians(&env, sub_id, &cfg);
+        // Audit v2.1 Fix A: Updating guardian set invalidates any stale pending recovery request.
+        remove_recovery(&env, sub_id);
 
         sub.nonce = sub
             .nonce
@@ -2322,10 +2344,20 @@ impl QuantumMux {
         token: Address,
         to: MuxedAddress,
         amount: i128,
+        session_epoch: u64,
         session_nonce: u64,
         deadline: u64,
     ) -> Bytes {
-        build_session_spend_payload(&env, sub_id, &token, &to, amount, session_nonce, deadline)
+        build_session_spend_payload(
+            &env,
+            sub_id,
+            &token,
+            &to,
+            amount,
+            session_epoch,
+            session_nonce,
+            deadline,
+        )
     }
 
     pub fn preview_batch_internal_msg(

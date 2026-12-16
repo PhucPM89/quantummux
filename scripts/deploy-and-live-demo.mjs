@@ -644,12 +644,13 @@ async function main() {
     ).info
   );
 
-  // TX 9: Operational Ed25519 Session Spend 3 XLM
+  // TX 9: Operational Ed25519 Session Spend 3 XLM (session_epoch = 1, session_nonce = 0)
   const spendMsg = await simulateRead(deployer, quantumMuxId, "preview_session_spend_msg", [
     u64ScVal(1001),
     addrScVal(XLM_SAC),
     addrScVal(deployer.publicKey()),
     i128ScVal(30_000_000n),
+    u64ScVal(1),
     u64ScVal(0),
     u64ScVal(deadline),
   ]);
@@ -679,6 +680,7 @@ async function main() {
     addrScVal(XLM_SAC),
     addrScVal(deployer.publicKey()),
     i128ScVal(500_000_000n),
+    u64ScVal(1),
     u64ScVal(1),
     u64ScVal(deadline),
   ]);
@@ -757,6 +759,7 @@ async function main() {
     addrScVal(deployer.publicKey()),
     i128ScVal(1n),
     u64ScVal(1),
+    u64ScVal(1),
     u64ScVal(deadline),
   ]);
   breachChecks.push(
@@ -826,7 +829,7 @@ async function main() {
     JSON.parse(JSON.stringify(obj, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 
   const deploymentManifest = {
-    version: "2.0.0",
+    version: "2.1.0",
     network: "Stellar Testnet (Protocol 30)",
     rpcUrl: RPC_URL,
     networkPassphrase: NETWORK_PASSPHRASE,

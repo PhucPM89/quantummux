@@ -20,6 +20,45 @@ const server = new rpc.Server(DEPLOYMENT.rpcUrl);
 const DRIP_STROOPS = 10_000_000n; // 1.00 XLM Testnet drip per judge vault
 const WITHDRAW_STROOPS = 5_000_000n; // 0.50 XLM live ML-DSA-65 withdrawal demo
 
+// Sliding-window abuse protection so the free Testnet relayer stays live 24/7 through judging day
+const WINDOW_MS = 60 * 60 * 1000;
+const MAX_MINTS_PER_IP = 5;
+const MAX_MINTS_GLOBAL = 30;
+const ipHits = new Map<string, number[]>();
+let globalHits: number[] = [];
+
+function checkMintRateLimit(ip: string): string | null {
+  const now = Date.now();
+  globalHits = globalHits.filter((t) => now - t < WINDOW_MS);
+  if (globalHits.length >= MAX_MINTS_GLOBAL) {
+    return "Global Testnet relayer hourly mint cap reached. Please try again shortly or use instant RPC Simulation.";
+  }
+  const prev = (ipHits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (prev.length >= MAX_MINTS_PER_IP) {
+    return `Rate limit reached (${MAX_MINTS_PER_IP} live Testnet vault mints/hour per IP). Instant RPC Simulation remains unlimited.`;
+  }
+  prev.push(now);
+  ipHits.set(ip, prev);
+  globalHits.push(now);
+  return null;
+}
+
+async function ensureRelayerFunded(relayerPub: string) {
+  try {
+    const resp = await fetch(`https://horizon-testnet.stellar.org/accounts/${relayerPub}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const native = (data.balances ?? []).find((b: { asset_type: string }) => b.asset_type === "native");
+    const bal = native ? Number(native.balance) : 0;
+    if (bal < 50) {
+      // Auto top-up via official Stellar Testnet Friendbot if balance drops below 50 XLM
+      await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(relayerPub)}`);
+    }
+  } catch {
+    // Non-fatal: proceed with transaction attempt
+  }
+}
+
 async function submitAndWait(
   relayer: Keypair,
   contractId: string,
@@ -86,6 +125,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "mint_and_fund") {
+      const clientIp =
+        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        req.headers.get("x-real-ip") ||
+        "unknown";
+      const limitErr = checkMintRateLimit(clientIp);
+      if (limitErr) {
+        return NextResponse.json({ error: limitErr }, { status: 429 });
+      }
+      await ensureRelayerFunded(relayer.publicKey());
+
       const { label, pqPkHex, popSigHex } = body as {
         label: string;
         pqPkHex: string;

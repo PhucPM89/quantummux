@@ -13,9 +13,11 @@ This file documents architecture, invariants, and exact verification commands fo
 3. **Solvency Invariant:**
    - For every token `T`, `token.balance(vault) >= total_accounted(T)`.
    - `credit_direct_muxed_deposit` MUST enforce `amount <= live_balance - total_accounted` and record `AttributedRef(ledger_ref)`.
-4. **Scoped Ed25519 Session Isolation:**
+4. **Scoped Ed25519 Session Isolation & Epoch Replay Defense:**
+   - `authorize_session_pq` MUST monotonically increment `session.epoch` and bind `session.epoch` into `build_session_spend_payload` so re-authorizing the same Ed25519 key can never replay an unexpired older signature.
    - `spend_session_ed25519` MUST verify `!sub.frozen`, `!session.revoked`, `now <= session.expires_at`, `session.token == token`, `amount <= session.max_per_tx`, `spent + amount <= session.max_total`, `ed25519_verify`, AND `check_and_record_token_spend`.
    - `revoke_session_pq` MUST remain callable even when `sub.frozen == true` so compromised session keys can always be burned immediately.
+   - `rotate_pq_key` and `set_guardians_pq` MUST automatically call `remove_recovery(&env, sub_id)` to clear any stale pending guardian recovery.
 5. **Read-Only `PqAccount::__check_auth` (`contracts/pq_account/src/lib.rs`):**
    - `__check_auth` MUST NOT write to contract storage (prevents Soroban footprint contention).
    - When `state.frozen == true`, `__check_auth` MUST reject every `Context` except `Context::Contract(cc)` where `cc.contract == self` and `cc.fn_name == "set_frozen"`.
@@ -29,7 +31,7 @@ This file documents architecture, invariants, and exact verification commands fo
 ## Exact Commands
 
 ```bash
-# 1. Run Rust unit & adversarial security tests (must be 7/7 PASS, 0 warnings)
+# 1. Run Rust unit & adversarial security tests (must be 10/10 PASS, 0 warnings)
 cargo test
 
 # 2. Build optimized Protocol 30 WASM binaries

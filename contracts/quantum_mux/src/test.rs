@@ -359,9 +359,10 @@ fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
     assert_eq!(sess.max_total, 80_000_000);
     assert!(!sess.revoked);
 
-    // Legitimate operational spend of 40M XLM via Ed25519 succeeds
+    // Legitimate operational spend of 40M XLM via Ed25519 succeeds (epoch = 1)
+    assert_eq!(sess.epoch, 1);
     let vendor: MuxedAddress = Address::generate(&env).into();
-    let spend1_msg = client.preview_session_spend_msg(&1001, &xlm, &vendor, &40_000_000, &0, &deadline);
+    let spend1_msg = client.preview_session_spend_msg(&1001, &xlm, &vendor, &40_000_000, &1, &0, &deadline);
     let spend1_sig = sign_ed(&env, &session_ed_sk, &spend1_msg);
     assert_eq!(
         client.spend_session_ed25519(&1001, &xlm, &vendor, &40_000_000, &0, &deadline, &spend1_sig),
@@ -372,21 +373,21 @@ fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
     let attacker: MuxedAddress = Address::generate(&env).into();
 
     // Attack 1: Try to drain full 960M XLM -> BLOCKED by max_per_tx!
-    let drain_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &960_000_000, &1, &deadline);
+    let drain_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &960_000_000, &1, &1, &deadline);
     assert_eq!(
         client.try_spend_session_ed25519(&1001, &xlm, &attacker, &960_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &drain_msg)),
         Err(Ok(VaultError::SessionLimitExceeded))
     );
 
     // Attack 2: Try 50M XLM (fits per-tx, exceeds 80M cumulative cap) -> BLOCKED!
-    let over_cap_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &50_000_000, &1, &deadline);
+    let over_cap_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &50_000_000, &1, &1, &deadline);
     assert_eq!(
         client.try_spend_session_ed25519(&1001, &xlm, &attacker, &50_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &over_cap_msg)),
         Err(Ok(VaultError::SessionLimitExceeded))
     );
 
     // Attack 3: Try to steal USDC using XLM-scoped session -> BLOCKED!
-    let wrong_tok_msg = client.preview_session_spend_msg(&1001, &usdc, &attacker, &10_000_000, &1, &deadline);
+    let wrong_tok_msg = client.preview_session_spend_msg(&1001, &usdc, &attacker, &10_000_000, &1, &1, &deadline);
     assert_eq!(
         client.try_spend_session_ed25519(&1001, &usdc, &attacker, &10_000_000, &1, &deadline, &sign_ed(&env, &session_ed_sk, &wrong_tok_msg)),
         Err(Ok(VaultError::SessionTokenMismatch))
@@ -397,7 +398,7 @@ fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
     client.revoke_session_pq(&1001, &1, &deadline, &sign_pq(&env, &treasury_sk, &rev_msg));
 
     // Attack 4: Even 1 stroop with stolen Ed25519 key -> PERMANENTLY REVOKED!
-    let dust_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &1, &1, &deadline);
+    let dust_msg = client.preview_session_spend_msg(&1001, &xlm, &attacker, &1, &1, &1, &deadline);
     assert_eq!(
         client.try_spend_session_ed25519(&1001, &xlm, &attacker, &1, &1, &deadline, &sign_ed(&env, &session_ed_sk, &dust_msg)),
         Err(Ok(VaultError::SessionRevoked))
@@ -508,4 +509,67 @@ fn test_amortized_batch_pq_clearing_and_2of3_guardian_recovery() {
         500_000_000
     );
     assert!(client.audit_solvency(&xlm).is_solvent);
+}
+
+#[test]
+fn test_key_rotation_clears_stale_pending_recovery() {
+    let (env, _vault_id, client, admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (owner_pk2, _owner_sk2) = gen_pq_keypair(&env);
+    let (g1_pk, g1_sk) = gen_pq_keypair(&env);
+    let (rogue_pk, _rogue_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 6001, "Veto Treasury", &owner_pk, &owner_sk, 0, deadline);
+    let h1: BytesN<32> = env.crypto().sha256(&g1_pk.clone().into()).into();
+    let mut gh = soroban_sdk::Vec::new(&env);
+    gh.push_back(h1);
+    let set_msg = client.preview_set_guardians_msg(&6001, &gh, &1, &3600, &0, &deadline);
+    client.set_guardians_pq(&6001, &gh, &1, &3600, &0, &deadline, &sign_pq(&env, &owner_sk, &set_msg));
+
+    // Guardian initiates recovery
+    let rec_msg = client.preview_init_recovery_msg(&6001, &rogue_pk, &1, &deadline);
+    let mut apps = soroban_sdk::Vec::new(&env);
+    apps.push_back(GuardianApproval { guardian_pk: g1_pk, signature: sign_pq(&env, &g1_sk, &rec_msg) });
+    client.initiate_recovery_pq(&6001, &rogue_pk, &apps, &deadline);
+    assert!(client.get_recovery(&6001).is_some());
+
+    // Owner rotates master PQ key -> Audit v2.1 Fix A MUST auto-clear stale recovery!
+    let rot_msg = client.preview_rotate_key_message(&6001, &owner_pk2, &1, &deadline);
+    client.rotate_pq_key(&6001, &owner_pk2, &1, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
+    assert!(client.get_recovery(&6001).is_none());
+
+    env.ledger().set_timestamp(1_800_000_000 + 4000);
+    assert_eq!(client.try_execute_recovery_pq(&6001), Err(Ok(VaultError::RecoveryNotActive)));
+}
+
+#[test]
+#[should_panic]
+fn test_cross_session_epoch_replay_with_same_ed25519_key_panics() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (ed_pk, ed_sk) = gen_ed_keypair(&env, [99u8; 32]);
+    let deadline = 1_800_003_600u64;
+    let expiry = 1_800_010_000u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 6002, "Epoch Vault", &owner_pk, &owner_sk, 0, deadline);
+    client.deposit_muxed(&depositor, &MuxedAddress::new(vault_id, 6002), &xlm, &500_000_000);
+
+    // Authorize session epoch 1
+    let a1 = client.preview_auth_session_msg(&6002, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline);
+    let s1 = client.authorize_session_pq(&6002, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline, &sign_pq(&env, &owner_sk, &a1));
+    assert_eq!(s1.epoch, 1);
+
+    // Sign a spend valid for epoch 1, nonce 0
+    let dest: MuxedAddress = Address::generate(&env).into();
+    let old_spend_msg = client.preview_session_spend_msg(&6002, &xlm, &dest, &10_000_000, &1, &0, &deadline);
+    let old_sig = sign_ed(&env, &ed_sk, &old_spend_msg);
+
+    // Owner re-authorizes the EXACT SAME ed_pk -> epoch increments to 2!
+    let a2 = client.preview_auth_session_msg(&6002, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &1, &deadline);
+    let s2 = client.authorize_session_pq(&6002, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &1, &deadline, &sign_pq(&env, &owner_sk, &a2));
+    assert_eq!(s2.epoch, 2);
+
+    // Audit v2.1 Fix B: Replaying old epoch-1 signature under epoch-2 MUST panic in ed25519_verify!
+    client.spend_session_ed25519(&6002, &xlm, &dest, &10_000_000, &0, &deadline, &old_sig);
 }
