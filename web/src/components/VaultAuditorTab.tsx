@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   ArrowRightLeft,
   Binary,
+  Search,
+  Loader2,
 } from "lucide-react";
 import {
   DEPLOYMENT,
@@ -53,10 +55,66 @@ export interface LiveStatePayload {
   subAccounts: LiveSubAccount[];
 }
 
+interface LookupSubResult {
+  found: boolean;
+  ledger?: number;
+  subId: string;
+  wAddress: string;
+  namespace?: string;
+  label?: string;
+  nonce?: string;
+  frozen?: boolean;
+  pqPkLength?: number;
+  pqPkPrefixHex?: string;
+  totalWithdrawals?: number;
+  totalInternalTransfers?: number;
+  xlmBalanceStroops?: string;
+  session?: {
+    epoch: string;
+    spentStroops: string;
+    maxTotalStroops: string;
+    revoked: boolean;
+  } | null;
+  guardians?: {
+    threshold: number;
+    total: number;
+    timelockSeconds: number;
+  } | null;
+  error?: string;
+}
+
 export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
   const [subIdInput, setSubIdInput] = useState("1001");
   const [decodeInput, setDecodeInput] = useState(DEPLOYMENT.subAccounts[0].wAddress);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [lookupQuery, setLookupQuery] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupRes, setLookupRes] = useState<LookupSubResult | null>(null);
+  const [lookupErr, setLookupErr] = useState<string | null>(null);
+
+  const handleLookupSub = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? lookupQuery).trim();
+    if (!q) return;
+    if (overrideQuery) setLookupQuery(overrideQuery);
+    setLookupLoading(true);
+    setLookupErr(null);
+    setLookupRes(null);
+    try {
+      const resp = await fetch(`/api/testnet/lookup-sub?q=${encodeURIComponent(q)}`, {
+        cache: "no-store",
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setLookupErr(data.error || "Sub-account lookup failed");
+      } else {
+        setLookupRes(data);
+      }
+    } catch (e) {
+      setLookupErr(e instanceof Error ? e.message : "Network error");
+    } finally {
+      setLookupLoading(false);
+    }
+  };
 
   const copyText = (key: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -236,6 +294,85 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Live On-Chain Sub-Account Lookup (Any W... or Sub-Account ID, incl. newly minted Tab 2 vaults!) */}
+        <div className="mt-5 rounded-xl border border-sky-500/25 bg-[#050811] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+              <Search className="h-3.5 w-3.5" />
+              Live On-Chain Sub-Account Lookup (Paste ANY Sub-Account ID or W... Address — e.g. your Tab 2 Vault!)
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <button
+                onClick={() => handleLookupSub("1001")}
+                className="mono rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+              >
+                #1001
+              </button>
+              <button
+                onClick={() => handleLookupSub(DEPLOYMENT.subAccounts[2].wAddress)}
+                className="mono rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+              >
+                Alice W...
+              </button>
+            </div>
+          </div>
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleLookupSub()}
+              placeholder="Paste numeric Sub-Account ID or CAP-84 W... address..."
+              className="mono flex-1 rounded-lg border border-slate-700 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            />
+            <button
+              onClick={() => handleLookupSub()}
+              disabled={lookupLoading || !lookupQuery.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
+            >
+              {lookupLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+              Query Live Testnet
+            </button>
+          </div>
+          {lookupErr && <p className="mt-2 text-xs text-rose-400">{lookupErr}</p>}
+          {lookupRes && lookupRes.found && (
+            <div className="mt-3 grid grid-cols-1 gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-950/15 p-3 text-xs sm:grid-cols-4">
+              <div>
+                <div className="text-[10px] uppercase text-slate-400">Label &amp; Namespace</div>
+                <div className="font-semibold text-white">{lookupRes.label}</div>
+                <div className="mono text-[11px] text-sky-300">{lookupRes.namespace}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-slate-400">Live XLM Balance</div>
+                <div className="mono text-sm font-bold text-emerald-300">
+                  {formatXlm(lookupRes.xlmBalanceStroops ?? "0")} XLM
+                </div>
+                <div className="mono text-[10px] text-slate-400">Ledger #{lookupRes.ledger}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-slate-400">ML-DSA-65 Key &amp; Nonce</div>
+                <div className="mono text-slate-200">0x{lookupRes.pqPkPrefixHex}...</div>
+                <div className="mono text-[10px] text-slate-400">
+                  nonce={lookupRes.nonce} · frozen={String(lookupRes.frozen)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-slate-400">Session / Guardians</div>
+                <div className="mono text-[11px] text-slate-200">
+                  {lookupRes.session
+                    ? `Epoch ${lookupRes.session.epoch} (${lookupRes.session.revoked ? "REVOKED" : "ACTIVE"})`
+                    : "No session"}
+                </div>
+                <div className="mono text-[10px] text-purple-300">
+                  {lookupRes.guardians
+                    ? `Guardians ${lookupRes.guardians.threshold}-of-${lookupRes.guardians.total} (${lookupRes.guardians.timelockSeconds}s)`
+                    : "No guardians"}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
