@@ -465,10 +465,13 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
         <div className="rounded-xl border border-sky-500/25 bg-[#0b1120] p-4 text-xs">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-sky-300">
-              AMORTIZED BATCH PQ CLEARING (v2.0)
+              AMORTIZED BATCH PQ CLEARING (v2.3)
             </span>
             <a
-              href={DEPLOYMENT.transactions[4].explorerUrl}
+              href={
+                DEPLOYMENT.transactions.find((t) => t.method === "batch_transfer_internal_pq")
+                  ?.explorerUrl ?? DEPLOYMENT.contracts.quantumMux.explorerUrl
+              }
               target="_blank"
               rel="noreferrer"
               className="mono inline-flex items-center gap-1 text-sky-400 hover:underline"
@@ -490,7 +493,10 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
               M-OF-N POST-QUANTUM GUARDIAN RECOVERY (#1001)
             </span>
             <a
-              href={DEPLOYMENT.transactions[6].explorerUrl}
+              href={
+                DEPLOYMENT.transactions.find((t) => t.method === "set_guardians_pq")?.explorerUrl ??
+                DEPLOYMENT.contracts.quantumMux.explorerUrl
+              }
               target="_blank"
               rel="noreferrer"
               className="mono inline-flex items-center gap-1 text-purple-300 hover:underline"

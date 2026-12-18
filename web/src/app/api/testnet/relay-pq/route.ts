@@ -82,14 +82,18 @@ function enqueueRelayer<T>(fn: () => Promise<T>): Promise<T> {
 
 async function ensureRelayerFunded(relayerPub: string) {
   try {
-    const resp = await fetch(`https://horizon-testnet.stellar.org/accounts/${relayerPub}`);
+    const resp = await fetch(`https://horizon-testnet.stellar.org/accounts/${relayerPub}`, {
+      signal: AbortSignal.timeout(4000),
+    });
     if (!resp.ok) return;
     const data = await resp.json();
     const native = (data.balances ?? []).find((b: { asset_type: string }) => b.asset_type === "native");
     const bal = native ? Number(native.balance) : 0;
     if (bal < 50) {
       // Auto top-up via official Stellar Testnet Friendbot if balance drops below 50 XLM
-      await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(relayerPub)}`);
+      await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(relayerPub)}`, {
+        signal: AbortSignal.timeout(5000),
+      });
     }
   } catch {
     // Non-fatal: proceed with transaction attempt
