@@ -1,13 +1,13 @@
-# QuantumMux v2.1 — Zero-Deploy Post-Quantum Omnibus Vault on Stellar Protocol 30
+# QuantumMux v2.2 — Zero-Deploy Post-Quantum Omnibus Vault on Stellar Protocol 30
 
 **One Soroban smart contract. $2^{64}$ virtual CAP-84 `W...` sub-accounts. Native CAP-87 NIST FIPS-204 `ML-DSA-65` security. Amortized Batch PQ Clearing (~206 B/leg). 2-of-3 Post-Quantum Guardian Recovery. Scoped Ed25519 Session Keys with Epoch Replay Defense & 1-TX Quantum Kill Switch.**
 
 Built for **Stellar Hacks: Full Orbit** on **Stellar Protocol 30 ("Bell")** using `soroban-sdk 30.0.0`.
 
 - **Live Interactive Web App (Gasless Testnet Relayer + Live RPC Attack Engine):** [https://quantummux.vercel.app](https://quantummux.vercel.app)
-- **`QuantumMux v2.1` Testnet Contract (44 fns):** [`CCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIELB`](https://stellar.expert/explorer/testnet/contract/CCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIELB)
-- **`PqAccount` Testnet Contract (`HybridEd25519AndPq`):** [`CDDQ7HDLRSEPBLYK4PQYRM76E5QWZFPOIHKC5RNLQD2TLRGKNXURU2AZ`](https://stellar.expert/explorer/testnet/contract/CDDQ7HDLRSEPBLYK4PQYRM76E5QWZFPOIHKC5RNLQD2TLRGKNXURU2AZ)
-- **Live On-Chain `PqAccount::__check_auth` TX (Hybrid Ed25519 + ML-DSA-65 → CAP-84 `W...`):** [`32a6dff7...`](https://stellar.expert/explorer/testnet/tx/32a6dff7ca08e884e155a2b7f3d6b19e845c365802c5e511346d48a17a40606c) (fee: **0.00308 XLM**)
+- **`QuantumMux v2.2` Testnet Contract (47 fns):** [`CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV`](https://stellar.expert/explorer/testnet/contract/CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV)
+- **`PqAccount` Testnet Contract (`HybridEd25519AndPq`):** [`CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU`](https://stellar.expert/explorer/testnet/contract/CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU)
+- **Live On-Chain `PqAccount::__check_auth` TX (Hybrid Ed25519 + ML-DSA-65 → CAP-84 `W...`):** [`4259c565...`](https://stellar.expert/explorer/testnet/tx/4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7) (fee: **0.00308 XLM**)
 
 ---
 
@@ -40,7 +40,7 @@ Institutions, custodians, exchanges, and wallets migrating to post-quantum secur
 2. **All-or-Nothing Cryptography & Signature Overhead:** Classic Ed25519 accounts are 100% drained if Shor's algorithm extracts the private key, while raw NIST FIPS-204 ML-DSA-65 signatures are `3,309 bytes` each.
 3. **Single-Key Institutional Loss Risk:** Losing a single post-quantum master key would permanently lock treasury assets without quantum-safe social/guardian recovery.
 
-**QuantumMux v2.1 solves all three natively on Stellar Protocol 30:**
+**QuantumMux v2.2 solves all three natively on Stellar Protocol 30:**
 - **CAP-84 Muxed Contract Addresses (`W...`, SEP-23 version byte `0xb0`):** One deployed `QuantumMux` contract routes deposits and internal zero-rent clearing across up to $2^{64}$ virtual sub-accounts — cleanly partitioned at **bit 63**:
   - `[1 .. 2^63 - 1]`: Managed institutional sub-accounts (dual ML-DSA-65 admin + owner Proof-of-Possession).
   - `[2^63 .. 2^64 - 1]`: Permissionless front-run-proof self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)` with label-bound Proof-of-Possession).
@@ -57,12 +57,12 @@ Institutions, custodians, exchanges, and wallets migrating to post-quantum secur
 
 | Component | Contract ID / Address | Details |
 | :--- | :--- | :--- |
-| **`QuantumMux v2.1` Vault** | [`CCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIELB`](https://stellar.expert/explorer/testnet/contract/CCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIELB) | `49,944 B` optimized WASM · 44 exported functions |
-| **`PqAccount` Smart Account** | [`CDDQ7HDLRSEPBLYK4PQYRM76E5QWZFPOIHKC5RNLQD2TLRGKNXURU2AZ`](https://stellar.expert/explorer/testnet/contract/CDDQ7HDLRSEPBLYK4PQYRM76E5QWZFPOIHKC5RNLQD2TLRGKNXURU2AZ) | `9,244 B` optimized WASM · `HybridEd25519AndPq` |
+| **`QuantumMux v2.2` Vault** | [`CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV`](https://stellar.expert/explorer/testnet/contract/CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV) | `51,932 B` optimized WASM · 47 exported functions |
+| **`PqAccount` Smart Account** | [`CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU`](https://stellar.expert/explorer/testnet/contract/CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU) | `10,067 B` optimized WASM · `HybridEd25519AndPq` |
 | **Native XLM SAC (Testnet)** | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | Real CAP-84 `W...` deposits & payouts |
-| **Sub-Account `#1001` Treasury** | `WCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIAAAAAAAAAAD5GFOS` | Managed · **77.00 XLM** · 2-of-3 PQ Guardians (3600s) |
-| **Sub-Account `#1002` Market Desk** | `WCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVIAAAAAAAAAAD5LU5S` | Managed · **40.00 XLM** |
-| **Alice Sovereign PQ (`#16746100995576964333`)** | `WCIF4H5QKK2GRGW4NQ7YKB2HPKKFQC7D32BX5HWLYIRLZEJAYYKVJ2DGDIQX4LRE5UUAS` | Bit-63 Self-Derived · **15.00 XLM** |
+| **Sub-Account `#1001` Treasury** | `WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOAAAAAAAAAAD5F3EM` | Managed · **77.00 XLM** · 2-of-3 PQ Guardians (3600s) |
+| **Sub-Account `#1002` Market Desk** | `WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOAAAAAAAAAAD5IKXM` | Managed · **40.00 XLM** |
+| **Alice Sovereign PQ (`#18217555767115567189`)** | `WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QP7GRYJZQ5SWQKUUEA` | Bit-63 Self-Derived · **15.00 XLM** |
 
 ### Verified Live Stellar Testnet Transactions (12/12 Finalized)
 
@@ -79,7 +79,7 @@ Institutions, custodians, exchanges, and wallets migrating to post-quantum secur
 | 9 | **Scoped Ed25519 Session Spend 3 XLM** | `spend_session_ed25519` | 6282475 | **0.00242 XLM** | [`c1956d5f...`](https://stellar.expert/explorer/testnet/tx/c1956d5f38a400653100cd625a7f92f9df9ce2dd9372ec299d6e81dc81782599) |
 | 10 | **1-TX Master ML-DSA-65 Kill Switch** | `revoke_session_pq` | 6282477 | **0.00217 XLM** | [`5d5a717b...`](https://stellar.expert/explorer/testnet/tx/5d5a717bb13b15b21fc15c2158cf09bb50e0bba78c102b551e4749dd5f5f30f9) |
 | 11 | Fund `PqAccount` Smart Account (5 XLM) | `transfer` | 6282479 | 0.05036 XLM | [`b5f323a8...`](https://stellar.expert/explorer/testnet/tx/b5f323a8e9559febba3c6ad7820f7c7ce0301f028a4a822098e91ecc210eec73) |
-| 12 | **LIVE `PqAccount::__check_auth` (Hybrid Ed25519 + ML-DSA-65 → `W...` Deposit)** | `deposit_muxed` | 6282480 | **0.00308 XLM** | [`32a6dff7...`](https://stellar.expert/explorer/testnet/tx/32a6dff7ca08e884e155a2b7f3d6b19e845c365802c5e511346d48a17a40606c) |
+| 12 | **LIVE `PqAccount::__check_auth` (Hybrid Ed25519 + ML-DSA-65 → `W...` Deposit)** | `deposit_muxed` | 6282480 | **0.00308 XLM** | [`4259c565...`](https://stellar.expert/explorer/testnet/tx/4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7) |
 
 ---
 

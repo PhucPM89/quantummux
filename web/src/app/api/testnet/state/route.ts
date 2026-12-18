@@ -13,6 +13,8 @@ import { DEPLOYMENT } from "@/lib/deployment";
 export const dynamic = "force-dynamic";
 
 const server = new rpc.Server(DEPLOYMENT.rpcUrl);
+const STATE_CACHE_TTL_MS = 5_000;
+let cachedStatePayload: { expiresAt: number; data: Record<string, unknown> } | null = null;
 
 async function readContract(
   account: Awaited<ReturnType<typeof server.getAccount>>,
@@ -38,6 +40,11 @@ async function readContract(
 }
 
 export async function GET() {
+  if (cachedStatePayload && Date.now() < cachedStatePayload.expiresAt) {
+    return NextResponse.json(cachedStatePayload.data, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   try {
     const qmux = DEPLOYMENT.contracts.quantumMux.contractId;
     const pqAcct = DEPLOYMENT.contracts.pqAccount.contractId;
@@ -70,7 +77,7 @@ export async function GET() {
       }),
     ]);
 
-    return NextResponse.json({
+    const payload = {
       live: true,
       fetchedAt: new Date().toISOString(),
       solvency: {
@@ -121,6 +128,10 @@ export async function GET() {
           : null,
       },
       subAccounts: subResults,
+    };
+    cachedStatePayload = { expiresAt: Date.now() + STATE_CACHE_TTL_MS, data: payload };
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
     return NextResponse.json(

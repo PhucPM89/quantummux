@@ -24,23 +24,60 @@ const WITHDRAW_STROOPS = 5_000_000n; // 0.50 XLM live ML-DSA-65 withdrawal demo
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_MINTS_PER_IP = 5;
 const MAX_MINTS_GLOBAL = 30;
+const MAX_WITHDRAWS_PER_IP = 12;
+const MAX_WITHDRAWS_GLOBAL = 80;
 const ipHits = new Map<string, number[]>();
+const withdrawIpHits = new Map<string, number[]>();
 let globalHits: number[] = [];
+let globalWithdrawHits: number[] = [];
+let relayerQueue: Promise<unknown> = Promise.resolve();
 
-function checkMintRateLimit(ip: string): string | null {
+const HEX_RE = /^[0-9a-fA-F]+$/;
+const UINT_RE = /^\d+$/;
+const MAX_U64 = 0xffff_ffff_ffff_ffffn;
+
+function getClientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
+}
+
+function checkRateLimit(
+  ip: string,
+  bucket: Map<string, number[]>,
+  globalArr: number[],
+  maxPerIp: number,
+  maxGlobal: number,
+  label: string
+): { err: string | null; nextGlobal: number[] } {
   const now = Date.now();
-  globalHits = globalHits.filter((t) => now - t < WINDOW_MS);
-  if (globalHits.length >= MAX_MINTS_GLOBAL) {
-    return "Global Testnet relayer hourly mint cap reached. Please try again shortly or use instant RPC Simulation.";
+  const prunedGlobal = globalArr.filter((t) => now - t < WINDOW_MS);
+  if (prunedGlobal.length >= maxGlobal) {
+    return {
+      err: `Global Testnet relayer hourly ${label} cap reached. Please try again shortly.`,
+      nextGlobal: prunedGlobal,
+    };
   }
-  const prev = (ipHits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (prev.length >= MAX_MINTS_PER_IP) {
-    return `Rate limit reached (${MAX_MINTS_PER_IP} live Testnet vault mints/hour per IP). Instant RPC Simulation remains unlimited.`;
+  const prev = (bucket.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (prev.length >= maxPerIp) {
+    return {
+      err: `Rate limit reached (${maxPerIp} ${label}/hour per IP). Instant RPC Simulation remains unlimited.`,
+      nextGlobal: prunedGlobal,
+    };
   }
   prev.push(now);
-  ipHits.set(ip, prev);
-  globalHits.push(now);
-  return null;
+  bucket.set(ip, prev);
+  prunedGlobal.push(now);
+  return { err: null, nextGlobal: prunedGlobal };
+}
+
+function enqueueRelayer<T>(fn: () => Promise<T>): Promise<T> {
+  const next = relayerQueue.then(fn, fn);
+  relayerQueue = next.catch(() => {});
+  return next;
 }
 
 async function ensureRelayerFunded(relayerPub: string) {
@@ -59,7 +96,7 @@ async function ensureRelayerFunded(relayerPub: string) {
   }
 }
 
-async function submitAndWait(
+async function submitAndWaitOnce(
   relayer: Keypair,
   contractId: string,
   method: string,
@@ -109,6 +146,27 @@ async function submitAndWait(
   };
 }
 
+async function submitAndWait(
+  relayer: Keypair,
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[]
+) {
+  // Serialize relayer TXs in-process and retry once on transient tx_bad_seq collision
+  return enqueueRelayer(async () => {
+    try {
+      return await submitAndWaitOnce(relayer, contractId, method, args);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/tx_bad_seq|BAD_SEQ/i.test(msg)) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return await submitAndWaitOnce(relayer, contractId, method, args);
+      }
+      throw e;
+    }
+  });
+}
+
 export async function POST(req: NextRequest) {
   const relayerSecret = process.env.TESTNET_RELAYER_SECRET?.trim();
   if (!relayerSecret || !StrKey.isValidEd25519SecretSeed(relayerSecret)) {
@@ -125,13 +183,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     if (body.action === "mint_and_fund") {
-      const clientIp =
-        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        req.headers.get("x-real-ip") ||
-        "unknown";
-      const limitErr = checkMintRateLimit(clientIp);
-      if (limitErr) {
-        return NextResponse.json({ error: limitErr }, { status: 429 });
+      const clientIp = getClientIp(req);
+      const rl = checkRateLimit(clientIp, ipHits, globalHits, MAX_MINTS_PER_IP, MAX_MINTS_GLOBAL, "live Testnet vault mints");
+      globalHits = rl.nextGlobal;
+      if (rl.err) {
+        return NextResponse.json({ error: rl.err }, { status: 429 });
       }
       await ensureRelayerFunded(relayer.publicKey());
 
@@ -140,11 +196,11 @@ export async function POST(req: NextRequest) {
         pqPkHex: string;
         popSigHex: string;
       };
-      if (!pqPkHex || pqPkHex.length !== 1952 * 2) {
-        return NextResponse.json({ error: "Invalid ML-DSA-65 public key length" }, { status: 400 });
+      if (typeof pqPkHex !== "string" || pqPkHex.length !== 1952 * 2 || !HEX_RE.test(pqPkHex)) {
+        return NextResponse.json({ error: "Invalid ML-DSA-65 public key hex (expected 3,904 hex chars)" }, { status: 400 });
       }
-      if (!popSigHex || popSigHex.length !== 3309 * 2) {
-        return NextResponse.json({ error: "Invalid ML-DSA-65 signature length" }, { status: 400 });
+      if (typeof popSigHex !== "string" || popSigHex.length !== 3309 * 2 || !HEX_RE.test(popSigHex)) {
+        return NextResponse.json({ error: "Invalid ML-DSA-65 signature hex (expected 6,618 hex chars)" }, { status: 400 });
       }
       const cleanLabel = (label || "Judge Live PQ Vault").trim().slice(0, 64);
       const pqPkBuf = Buffer.from(pqPkHex, "hex");
@@ -225,21 +281,45 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "withdraw_live") {
+      const clientIp = getClientIp(req);
+      const rl = checkRateLimit(
+        clientIp,
+        withdrawIpHits,
+        globalWithdrawHits,
+        MAX_WITHDRAWS_PER_IP,
+        MAX_WITHDRAWS_GLOBAL,
+        "live withdrawals"
+      );
+      globalWithdrawHits = rl.nextGlobal;
+      if (rl.err) {
+        return NextResponse.json({ error: rl.err }, { status: 429 });
+      }
       const { subId, deadline, pqSigHex } = body as {
         subId: string;
         deadline: string;
         pqSigHex: string;
       };
-      if (!pqSigHex || pqSigHex.length !== 3309 * 2) {
-        return NextResponse.json({ error: "Invalid ML-DSA-65 signature length" }, { status: 400 });
+      if (typeof subId !== "string" || !UINT_RE.test(subId.trim())) {
+        return NextResponse.json({ error: "Invalid subId (expected unsigned 64-bit integer string)" }, { status: 400 });
+      }
+      if (typeof deadline !== "string" || !UINT_RE.test(deadline.trim())) {
+        return NextResponse.json({ error: "Invalid deadline (expected unsigned 64-bit integer string)" }, { status: 400 });
+      }
+      const parsedSubId = BigInt(subId.trim());
+      const parsedDeadline = BigInt(deadline.trim());
+      if (parsedSubId === 0n || parsedSubId > MAX_U64 || parsedDeadline === 0n || parsedDeadline > MAX_U64) {
+        return NextResponse.json({ error: "subId or deadline out of uint64 range" }, { status: 400 });
+      }
+      if (typeof pqSigHex !== "string" || pqSigHex.length !== 3309 * 2 || !HEX_RE.test(pqSigHex)) {
+        return NextResponse.json({ error: "Invalid ML-DSA-65 signature hex (expected 6,618 hex chars)" }, { status: 400 });
       }
       const wdTx = await submitAndWait(relayer, qmux, "withdraw_pq", [
-        nativeToScVal(BigInt(subId), { type: "u64" }),
+        nativeToScVal(parsedSubId, { type: "u64" }),
         Address.fromString(xlm).toScVal(),
         Address.fromString(relayer.publicKey()).toScVal(),
         nativeToScVal(WITHDRAW_STROOPS, { type: "i128" }),
         nativeToScVal(0n, { type: "u64" }),
-        nativeToScVal(BigInt(deadline), { type: "u64" }),
+        nativeToScVal(parsedDeadline, { type: "u64" }),
         xdr.ScVal.scvBytes(Buffer.from(pqSigHex, "hex")),
       ]);
 

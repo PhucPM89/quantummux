@@ -829,7 +829,7 @@ async function main() {
     JSON.parse(JSON.stringify(obj, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 
   const deploymentManifest = {
-    version: "2.1.0",
+    version: "2.2.0",
     network: "Stellar Testnet (Protocol 30)",
     rpcUrl: RPC_URL,
     networkPassphrase: NETWORK_PASSPHRASE,
@@ -841,13 +841,13 @@ async function main() {
         contractId: quantumMuxId,
         explorerUrl: `https://stellar.expert/explorer/testnet/contract/${quantumMuxId}`,
         wasmSizeBytes: fs.statSync(path.join(ROOT, "target/wasm32v1-none/release/quantum_mux.wasm")).size,
-        exportedFunctions: 44,
+        exportedFunctions: 47,
       },
       pqAccount: {
         contractId: pqAccountId,
         explorerUrl: `https://stellar.expert/explorer/testnet/contract/${pqAccountId}`,
         wasmSizeBytes: fs.statSync(path.join(ROOT, "target/wasm32v1-none/release/pq_account.wasm")).size,
-        exportedFunctions: 5,
+        exportedFunctions: 6,
         liveCheckAuthTxHash: pqAccountCheckAuthTx.info.hash,
         liveCheckAuthExplorerUrl: pqAccountCheckAuthTx.info.explorerUrl,
         state: {

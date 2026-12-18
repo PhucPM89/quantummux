@@ -11,6 +11,7 @@ pub const FIPS204_CONTEXT: &[u8] = b"QuantumMux:v1";
 pub const DAY_SECONDS: u64 = 86_400;
 pub const MAX_BATCH_LEGS: u32 = 16;
 pub const MAX_GUARDIANS: u32 = 5;
+pub const MIN_RECOVERY_TIMELOCK_SECONDS: u64 = 60;
 /// Bit 63 partitions the 64-bit CAP-84 `W...` sub-account namespace:
 /// - `[1, 2^63 - 1]`: institutional managed sub-accounts (admin + owner dual ML-DSA-65)
 /// - `[2^63, 2^64 - 1]`: permissionless self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)`)
@@ -172,6 +173,7 @@ enum DataKey {
     Session(u64),
     Guardians(u64),
     Recovery(u64),
+    RecoveryNonce(u64),
     TotalAccounted(Address),
     AttributedRef(BytesN<32>),
 }
@@ -490,6 +492,26 @@ fn write_recovery(env: &Env, sub_id: u64, req: &RecoveryRequest) {
 
 fn remove_recovery(env: &Env, sub_id: u64) {
     env.storage().persistent().remove(&DataKey::Recovery(sub_id));
+}
+
+fn read_recovery_nonce(env: &Env, sub_id: u64) -> u64 {
+    let key = DataKey::RecoveryNonce(sub_id);
+    if let Some(rn) = env.storage().persistent().get::<DataKey, u64>(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+        rn
+    } else {
+        0
+    }
+}
+
+fn write_recovery_nonce(env: &Env, sub_id: u64, nonce: u64) {
+    let key = DataKey::RecoveryNonce(sub_id);
+    env.storage().persistent().set(&key, &nonce);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
 }
 
 fn read_total_accounted(env: &Env, token: &Address) -> i128 {
@@ -871,11 +893,25 @@ fn build_set_guardians_payload(
     msg
 }
 
+fn build_key_pop_payload(
+    env: &Env,
+    tag: &[u8],
+    target_id: u64,
+    new_pq_pk: &BytesN<1952>,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, tag);
+    append_u64_be(&mut msg, target_id);
+    let pk_hash = env.crypto().sha256(&new_pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    msg
+}
+
 fn build_initiate_recovery_payload(
     env: &Env,
     sub_id: u64,
     new_pq_pk: &BytesN<1952>,
     sub_nonce: u64,
+    recovery_nonce: u64,
     deadline: u64,
 ) -> Bytes {
     let mut msg = init_domain_payload(env, b"QMUX:V1:INIT_RECOVERY:");
@@ -883,6 +919,7 @@ fn build_initiate_recovery_payload(
     let new_hash = env.crypto().sha256(&new_pq_pk.clone().into());
     msg.extend_from_slice(&new_hash.to_array());
     append_u64_be(&mut msg, sub_nonce);
+    append_u64_be(&mut msg, recovery_nonce);
     append_u64_be(&mut msg, deadline);
     msg
 }
@@ -1069,10 +1106,13 @@ impl QuantumMux {
         Ok(sub)
     }
 
-    /// Rotates the omnibus vault's ML-DSA-65 admin key, authorized by the current admin key.
+    /// Rotates the omnibus vault's ML-DSA-65 admin key, authorized by the current admin key
+    /// AND verified by Proof-of-Possession (`new_admin_pop_sig`) under `new_admin_pq_pk`
+    /// so a corrupted/rogue key can NEVER permanently brick vault administration.
     pub fn rotate_admin_pq_key(
         env: Env,
         new_admin_pq_pk: BytesN<1952>,
+        new_admin_pop_sig: BytesN<3309>,
         admin_nonce: u64,
         deadline: u64,
         current_admin_sig: BytesN<3309>,
@@ -1097,6 +1137,10 @@ impl QuantumMux {
         let payload = build_rotate_admin_payload(&env, &new_admin_pq_pk, admin_nonce, deadline);
         verify_ml_dsa_65(&env, &current_pk, &payload, &current_admin_sig);
 
+        // Audit v2.2 Fix (QM-CRIT-3): Mandatory ML-DSA-65 Proof-of-Possession on new admin key.
+        let pop_msg = build_key_pop_payload(&env, b"QMUX:V2:POP_ADMIN:", 0, &new_admin_pq_pk);
+        verify_ml_dsa_65(&env, &new_admin_pq_pk, &pop_msg, &new_admin_pop_sig);
+
         let next_nonce = expected_nonce
             .checked_add(1)
             .ok_or(VaultError::ArithmeticOverflow)?;
@@ -1106,6 +1150,7 @@ impl QuantumMux {
         env.storage()
             .instance()
             .set(&DataKey::AdminNonce, &next_nonce);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
         increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
 
         AdminPqKeyRotated { admin_nonce }.publish(&env);
@@ -1424,11 +1469,14 @@ impl QuantumMux {
         Ok((new_from_bal, new_to_bal))
     }
 
-    /// Rotates a sub-account's NIST FIPS-204 ML-DSA-65 public key, authorized by its current PQ key.
+    /// Rotates a sub-account's NIST FIPS-204 ML-DSA-65 public key, authorized by its current PQ key
+    /// AND verified by Proof-of-Possession (`new_pq_pop_sig`) under `new_pq_pk`.
+    /// Automatically cancels any stale pending recovery AND revokes any active Ed25519 session key!
     pub fn rotate_pq_key(
         env: Env,
         sub_id: u64,
         new_pq_pk: BytesN<1952>,
+        new_pq_pop_sig: BytesN<3309>,
         nonce: u64,
         deadline: u64,
         pq_sig: BytesN<3309>,
@@ -1451,6 +1499,10 @@ impl QuantumMux {
         let payload = build_rotate_key_payload(&env, sub_id, &new_pq_pk, nonce, deadline);
         verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
 
+        // Audit v2.2 Fix (QM-CRIT-3): Mandatory Proof-of-Possession prevents bricking sub-account.
+        let pop_msg = build_key_pop_payload(&env, b"QMUX:V2:POP_SUB:", sub_id, &new_pq_pk);
+        verify_ml_dsa_65(&env, &new_pq_pk, &pop_msg, &new_pq_pop_sig);
+
         sub.pq_pk = new_pq_pk;
         sub.nonce = sub
             .nonce
@@ -1459,6 +1511,13 @@ impl QuantumMux {
         write_sub_account(&env, &sub);
         // Audit v2.1 Fix A: Rotating the master PQ key automatically cancels any stale pending recovery.
         remove_recovery(&env, sub_id);
+        // Audit v2.2 Fix (QM-CRIT-2): Automatically revoke any active Ed25519 operational session key
+        // on master PQ key rotation so a prior compromised or previous-owner session cannot keep draining!
+        if let Some(mut sess) = read_session(&env, sub_id) {
+            sess.revoked = true;
+            write_session(&env, sub_id, &sess);
+        }
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
         increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
 
         PqKeyRotated { sub_id, nonce }.publish(&env);
@@ -1923,7 +1982,12 @@ impl QuantumMux {
             return Err(VaultError::SignatureExpired);
         }
         let g_len = guardian_pk_hashes.len();
-        if g_len == 0 || g_len > MAX_GUARDIANS || threshold == 0 || threshold > g_len {
+        if g_len == 0
+            || g_len > MAX_GUARDIANS
+            || threshold == 0
+            || threshold > g_len
+            || timelock_seconds < MIN_RECOVERY_TIMELOCK_SECONDS
+        {
             return Err(VaultError::InvalidGuardianConfig);
         }
         // Reject duplicate guardian hashes so M-of-N threshold cannot be bypassed.
@@ -1984,11 +2048,13 @@ impl QuantumMux {
     }
 
     /// Initiates timelocked Post-Quantum key recovery by verifying `M` distinct ML-DSA-65
-    /// guardian signatures natively inside Stellar Protocol 30 CAP-87 host.
+    /// guardian signatures AND Proof-of-Possession on `new_pq_pk` natively inside CAP-87 host.
+    /// Increments monotonic `RecoveryNonce(sub_id)` to defeat replay / timelock-reset DoS attacks!
     pub fn initiate_recovery_pq(
         env: Env,
         sub_id: u64,
         new_pq_pk: BytesN<1952>,
+        new_pq_pop_sig: BytesN<3309>,
         approvals: Vec<GuardianApproval>,
         deadline: u64,
     ) -> Result<RecoveryRequest, VaultError> {
@@ -2007,7 +2073,17 @@ impl QuantumMux {
             return Err(VaultError::InvalidGuardianConfig);
         }
 
-        let payload = build_initiate_recovery_payload(&env, sub_id, &new_pq_pk, sub.nonce, deadline);
+        // Audit v2.2 Fix (QM-CRIT-1): Bind monotonic `recovery_nonce` and increment it upon
+        // initiation so replaying an observed recovery TX can NEVER reset `executable_at`!
+        let rec_nonce = read_recovery_nonce(&env, sub_id);
+        let payload = build_initiate_recovery_payload(
+            &env,
+            sub_id,
+            &new_pq_pk,
+            sub.nonce,
+            rec_nonce,
+            deadline,
+        );
         let mut seen: Vec<BytesN<32>> = Vec::new(&env);
 
         for approval in approvals.iter() {
@@ -2034,6 +2110,16 @@ impl QuantumMux {
             verify_ml_dsa_65(&env, &approval.guardian_pk, &payload, &approval.signature);
             increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
         }
+
+        // Audit v2.2 Fix (QM-CRIT-3): Verify Proof-of-Possession on replacement `new_pq_pk`.
+        let pop_msg = build_key_pop_payload(&env, b"QMUX:V2:POP_SUB:", sub_id, &new_pq_pk);
+        verify_ml_dsa_65(&env, &new_pq_pk, &pop_msg, &new_pq_pop_sig);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        let next_rec_nonce = rec_nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_recovery_nonce(&env, sub_id, next_rec_nonce);
 
         let executable_at = now
             .checked_add(cfg.timelock_seconds)
@@ -2164,6 +2250,18 @@ impl QuantumMux {
 
     pub fn get_recovery(env: Env, sub_id: u64) -> Option<RecoveryRequest> {
         read_recovery(&env, sub_id)
+    }
+
+    pub fn get_recovery_nonce(env: Env, sub_id: u64) -> u64 {
+        read_recovery_nonce(&env, sub_id)
+    }
+
+    pub fn preview_admin_pop_msg(env: Env, new_admin_pq_pk: BytesN<1952>) -> Bytes {
+        build_key_pop_payload(&env, b"QMUX:V2:POP_ADMIN:", 0, &new_admin_pq_pk)
+    }
+
+    pub fn preview_sub_pop_msg(env: Env, sub_id: u64, new_pq_pk: BytesN<1952>) -> Bytes {
+        build_key_pop_payload(&env, b"QMUX:V2:POP_SUB:", sub_id, &new_pq_pk)
     }
 
     pub fn get_vault_stats(env: Env) -> VaultStats {
@@ -2396,9 +2494,17 @@ impl QuantumMux {
         sub_id: u64,
         new_pq_pk: BytesN<1952>,
         sub_nonce: u64,
+        recovery_nonce: u64,
         deadline: u64,
     ) -> Bytes {
-        build_initiate_recovery_payload(&env, sub_id, &new_pq_pk, sub_nonce, deadline)
+        build_initiate_recovery_payload(
+            &env,
+            sub_id,
+            &new_pq_pk,
+            sub_nonce,
+            recovery_nonce,
+            deadline,
+        )
     }
 
     pub fn preview_cancel_recovery_msg(

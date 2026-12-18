@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
 
 const server = new rpc.Server(DEPLOYMENT.rpcUrl);
 
+const HEX_RE = /^[0-9a-fA-F]+$/;
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -25,9 +27,9 @@ export async function POST(req: NextRequest) {
       popSigHex?: string;
     };
 
-    if (!pqPkHex || pqPkHex.length !== 1952 * 2) {
+    if (typeof pqPkHex !== "string" || pqPkHex.length !== 1952 * 2 || !HEX_RE.test(pqPkHex)) {
       return NextResponse.json(
-        { error: "pqPkHex must be exactly 1,952 bytes (3,904 hex chars)" },
+        { error: "pqPkHex must be exactly 1,952 bytes (3,904 valid hex chars)" },
         { status: 400 }
       );
     }
@@ -96,9 +98,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "verify") {
-      if (!popSigHex || popSigHex.length !== 3309 * 2) {
+      if (typeof popSigHex !== "string" || popSigHex.length !== 3309 * 2 || !HEX_RE.test(popSigHex)) {
         return NextResponse.json(
-          { error: "popSigHex must be exactly 3,309 bytes (6,618 hex chars)" },
+          { error: "popSigHex must be exactly 3,309 bytes (6,618 valid hex chars)" },
           { status: 400 }
         );
       }

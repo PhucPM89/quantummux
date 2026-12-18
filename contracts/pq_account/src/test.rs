@@ -166,4 +166,36 @@ fn test_pq_only_hybrid_and_freeze_enforcement() {
         ),
         Ok(())
     );
+
+    // 3. Audit v2.2 (QM-CRIT-3): update_keys succeeds with valid ML-DSA-65 PoP on replacement key
+    let (new_pq_pk, new_pq_sk) = gen_pq(&env);
+    let pq_only_client = PqAccountClient::new(&env, &pq_only);
+    let pop_msg = pq_only_client.preview_update_pop_msg(&new_pq_pk);
+    let mut pop_raw = [0u8; 256];
+    let pop_len = pop_msg.len() as usize;
+    pop_msg.copy_into_slice(&mut pop_raw[..pop_len]);
+    let pop_sig = BytesN::from_array(
+        &env,
+        &new_pq_sk
+            .try_sign(&pop_raw[..pop_len], PQ_ACCOUNT_CONTEXT)
+            .expect("sign pop"),
+    );
+    pq_only_client.update_keys(&AuthMode::PqOnly, &new_pq_pk, &pop_sig, &None);
+    assert_eq!(pq_only_client.get_state().pq_pk, new_pq_pk);
+}
+
+#[test]
+#[should_panic]
+fn test_pq_account_update_keys_forged_pop_panics() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (pq_pk, _pq_sk) = gen_pq(&env);
+    let (rogue_pk, _rogue_sk) = gen_pq(&env);
+    let account = env.register(
+        PqAccount,
+        (AuthMode::PqOnly, pq_pk, Option::<BytesN<32>>::None, false),
+    );
+    let client = PqAccountClient::new(&env, &account);
+    let forged_pop = BytesN::from_array(&env, &[0x42; 3309]);
+    client.update_keys(&AuthMode::PqOnly, &rogue_pk, &forged_pop, &None);
 }

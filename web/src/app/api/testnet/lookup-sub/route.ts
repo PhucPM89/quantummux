@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       const cid = StrKey.encodeContract(decoded.subarray(0, 32));
       if (cid !== qmux) {
         return NextResponse.json(
-          { error: `W... address targets contract ${cid}, not QuantumMux v2.1 (${qmux})` },
+          { error: `W... address targets contract ${cid}, not QuantumMux v2.2 (${qmux})` },
           { status: 400 }
         );
       }

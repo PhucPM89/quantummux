@@ -4,6 +4,7 @@ use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
+    xdr::ToXdr,
     Bytes, BytesN, Env, Symbol, Vec,
 };
 
@@ -68,6 +69,17 @@ fn bump_instance(env: &Env) {
         .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_BUMP);
 }
 
+fn build_update_pop_msg(env: &Env, new_pq_pk: &BytesN<1952>) -> Bytes {
+    let mut msg = Bytes::from_slice(env, b"QMUX:PQACCT:V2:POP:");
+    msg.extend_from_slice(&env.ledger().network_id().to_array());
+    let addr_xdr = env.current_contract_address().to_xdr(env);
+    msg.extend_from_slice(&(addr_xdr.len()).to_be_bytes());
+    msg.append(&addr_xdr);
+    let pk_hash = env.crypto().sha256(&new_pq_pk.clone().into());
+    msg.extend_from_slice(&pk_hash.to_array());
+    msg
+}
+
 #[contract]
 pub struct PqAccount;
 
@@ -103,12 +115,19 @@ impl PqAccount {
             .ok_or(AccountError::NotInitialized)
     }
 
-    /// Rotates keys or upgrades from Hybrid -> PqOnly mode. Authorized via `__check_auth`.
+    pub fn preview_update_pop_msg(env: Env, new_pq_pk: BytesN<1952>) -> Bytes {
+        build_update_pop_msg(&env, &new_pq_pk)
+    }
+
+    /// Rotates keys or upgrades from Hybrid -> PqOnly mode. Authorized via `__check_auth`
+    /// AND verified by ML-DSA-65 Proof-of-Possession (`new_pq_pop_sig`) under `new_pq_pk`
+    /// so a corrupted key can NEVER permanently brick the smart account.
     /// Blocked while account is frozen (must unfreeze via `set_frozen(false)` first).
     pub fn update_keys(
         env: Env,
         new_mode: AuthMode,
         new_pq_pk: BytesN<1952>,
+        new_pq_pop_sig: BytesN<3309>,
         new_ed25519_pk: Option<BytesN<32>>,
     ) -> Result<(), AccountError> {
         env.current_contract_address().require_auth();
@@ -124,6 +143,13 @@ impl PqAccount {
         if state.frozen {
             return Err(AccountError::AccountFrozen);
         }
+
+        // Audit v2.2 Fix (QM-CRIT-3): Mandatory domain-separated ML-DSA-65 Proof-of-Possession.
+        let pop_msg = build_update_pop_msg(&env, &new_pq_pk);
+        let ctx = Bytes::from_slice(&env, PQ_ACCOUNT_CONTEXT);
+        env.crypto()
+            .ml_dsa_65_verify(&new_pq_pk, &pop_msg, &new_pq_pop_sig, &ctx);
+
         state.mode = new_mode;
         state.pq_pk = new_pq_pk;
         state.ed25519_pk = new_ed25519_pk;

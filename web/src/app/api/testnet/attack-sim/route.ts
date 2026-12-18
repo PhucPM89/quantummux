@@ -5,6 +5,7 @@ import {
   Networks,
   TransactionBuilder,
   nativeToScVal,
+  scValToNative,
   xdr,
   rpc,
 } from "@stellar/stellar-sdk";
@@ -53,6 +54,26 @@ export async function POST() {
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 1800);
     const account = await server.getAccount(target);
 
+    // Fetch live on-chain nonce for #1001 so Attack #2 ALWAYS tests the real CAP-87 ML-DSA-65
+    // cryptographic trap rather than failing early on stale hardcoded nonce!
+    let liveNonce1001 = 5n;
+    try {
+      const nonceTx = new TransactionBuilder(account, {
+        fee: "100000",
+        networkPassphrase: Networks.TESTNET,
+      })
+        .addOperation(new Contract(qmux).call("get_sub_account", nativeToScVal(1001n, { type: "u64" })))
+        .setTimeout(60)
+        .build();
+      const nonceSim = await server.simulateTransaction(nonceTx);
+      if (rpc.Api.isSimulationSuccess(nonceSim) && nonceSim.result) {
+        const sub = scValToNative(nonceSim.result.retval);
+        if (sub && sub.nonce != null) liveNonce1001 = BigInt(sub.nonce);
+      }
+    } catch {
+      // Fallback to 5n if lookup fails
+    }
+
     // Fire 3 REAL live adversarial RPC calls simultaneously against Stellar Testnet #1001!
     const fakeEdSig = Buffer.alloc(64, 0xaa);
     const fakePqSig = Buffer.alloc(3309, 0x55);
@@ -96,7 +117,7 @@ export async function POST() {
           Address.fromString(xlm).toScVal(),
           Address.fromString(target).toScVal(),
           nativeToScVal(500_000_000n, { type: "i128" }),
-          nativeToScVal(5n, { type: "u64" }),
+          nativeToScVal(liveNonce1001, { type: "u64" }),
           nativeToScVal(deadline, { type: "u64" }),
           xdr.ScVal.scvBytes(fakePqSig),
         ],
@@ -110,6 +131,7 @@ export async function POST() {
         [
           nativeToScVal(1001n, { type: "u64" }),
           xdr.ScVal.scvBytes(fakeNewPk),
+          xdr.ScVal.scvBytes(fakePqSig),
           fakeApprovals,
           nativeToScVal(deadline, { type: "u64" }),
         ],

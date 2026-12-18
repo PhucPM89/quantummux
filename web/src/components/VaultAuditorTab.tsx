@@ -85,7 +85,7 @@ interface LookupSubResult {
 
 export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
   const [subIdInput, setSubIdInput] = useState("1001");
-  const [decodeInput, setDecodeInput] = useState(DEPLOYMENT.subAccounts[0].wAddress);
+  const [decodeInput, setDecodeInput] = useState<string>(DEPLOYMENT.subAccounts[0].wAddress);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [lookupQuery, setLookupQuery] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);

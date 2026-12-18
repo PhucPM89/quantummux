@@ -232,10 +232,11 @@ fn test_per_token_policy_isolation_admin_rotation_lockdown_and_surplus_attributi
     register_managed_helper(&env, &client, &admin_sk, 3001, "Alice Desk", &alice_pk, &alice_sk, 0, deadline);
     register_managed_helper(&env, &client, &admin_sk, 3002, "Bob Desk", &bob_pk, &bob_sk, 1, deadline);
 
-    // Audit Fix #4: Rotate vault admin ML-DSA-65 key (admin_nonce = 2 -> 3)
+    // Audit Fix #4 + v2.2 QM-CRIT-3: Rotate vault admin ML-DSA-65 key with mandatory PoP (admin_nonce = 2 -> 3)
     let rot_admin_msg = client.preview_rotate_admin_msg(&admin_pk2, &2, &deadline);
     let rot_admin_sig = sign_pq(&env, &admin_sk, &rot_admin_msg);
-    client.rotate_admin_pq_key(&admin_pk2, &2, &deadline, &rot_admin_sig);
+    let rot_admin_pop = sign_pq(&env, &admin_sk2, &client.preview_admin_pop_msg(&admin_pk2));
+    client.rotate_admin_pq_key(&admin_pk2, &rot_admin_pop, &2, &deadline, &rot_admin_sig);
 
     let alice_w: MuxedAddress = MuxedAddress::new(vault_id.clone(), 3001);
     let bob_w: MuxedAddress = MuxedAddress::new(vault_id.clone(), 3002);
@@ -286,8 +287,9 @@ fn test_per_token_policy_isolation_admin_rotation_lockdown_and_surplus_attributi
     client.set_lockdown(&3001, &true, &3, &deadline, &sign_pq(&env, &alice_sk, &msg_frz));
 
     let msg_rot_frz = client.preview_rotate_key_message(&3001, &alice_pk2, &4, &deadline);
+    let alice_pk2_pop = sign_pq(&env, &alice_sk2, &client.preview_sub_pop_msg(&3001, &alice_pk2));
     assert_eq!(
-        client.try_rotate_pq_key(&3001, &alice_pk2, &4, &deadline, &sign_pq(&env, &alice_sk, &msg_rot_frz)),
+        client.try_rotate_pq_key(&3001, &alice_pk2, &alice_pk2_pop, &4, &deadline, &sign_pq(&env, &alice_sk, &msg_rot_frz)),
         Err(Ok(VaultError::SubAccountFrozen))
     );
 
@@ -296,7 +298,7 @@ fn test_per_token_policy_isolation_admin_rotation_lockdown_and_surplus_attributi
     client.set_lockdown(&3001, &false, &4, &deadline, &sign_pq(&env, &alice_sk, &msg_unfrz));
 
     let msg_rot = client.preview_rotate_key_message(&3001, &alice_pk2, &5, &deadline);
-    client.rotate_pq_key(&3001, &alice_pk2, &5, &deadline, &sign_pq(&env, &alice_sk, &msg_rot));
+    client.rotate_pq_key(&3001, &alice_pk2, &alice_pk2_pop, &5, &deadline, &sign_pq(&env, &alice_sk, &msg_rot));
 
     env.ledger().set_timestamp(1_800_000_000 + 90_000);
     let dl2 = 1_800_095_000u64;
@@ -472,13 +474,14 @@ fn test_amortized_batch_pq_clearing_and_2of3_guardian_recovery() {
     assert_eq!(cfg.threshold, 2);
 
     // Duplicate guardian approval MUST be rejected!
-    let rec_msg = client.preview_init_recovery_msg(&5001, &new_master_pk, &2, &deadline);
+    let rec_msg = client.preview_init_recovery_msg(&5001, &new_master_pk, &2, &0, &deadline);
+    let new_master_pop = sign_pq(&env, &new_master_sk, &client.preview_sub_pop_msg(&5001, &new_master_pk));
     let g1_sig = sign_pq(&env, &g1_sk, &rec_msg);
     let mut dup_apps = soroban_sdk::Vec::new(&env);
     dup_apps.push_back(GuardianApproval { guardian_pk: g1_pk.clone(), signature: g1_sig.clone() });
     dup_apps.push_back(GuardianApproval { guardian_pk: g1_pk.clone(), signature: g1_sig.clone() });
     assert_eq!(
-        client.try_initiate_recovery_pq(&5001, &new_master_pk, &dup_apps, &deadline),
+        client.try_initiate_recovery_pq(&5001, &new_master_pk, &new_master_pop, &dup_apps, &deadline),
         Err(Ok(VaultError::DuplicateGuardianApproval))
     );
 
@@ -487,8 +490,9 @@ fn test_amortized_batch_pq_clearing_and_2of3_guardian_recovery() {
     let mut valid_apps = soroban_sdk::Vec::new(&env);
     valid_apps.push_back(GuardianApproval { guardian_pk: g1_pk, signature: g1_sig });
     valid_apps.push_back(GuardianApproval { guardian_pk: g2_pk, signature: g2_sig });
-    let req = client.initiate_recovery_pq(&5001, &new_master_pk, &valid_apps, &deadline);
+    let req = client.initiate_recovery_pq(&5001, &new_master_pk, &new_master_pop, &valid_apps, &deadline);
     assert_eq!(req.approvals_count, 2);
+    assert_eq!(client.get_recovery_nonce(&5001), 1);
 
     // Executing before timelock elapses MUST fail
     assert_eq!(
@@ -515,9 +519,9 @@ fn test_amortized_batch_pq_clearing_and_2of3_guardian_recovery() {
 fn test_key_rotation_clears_stale_pending_recovery() {
     let (env, _vault_id, client, admin_sk, _xlm, _usdc, _depositor) = setup_env();
     let (owner_pk, owner_sk) = gen_pq_keypair(&env);
-    let (owner_pk2, _owner_sk2) = gen_pq_keypair(&env);
+    let (owner_pk2, owner_sk2) = gen_pq_keypair(&env);
     let (g1_pk, g1_sk) = gen_pq_keypair(&env);
-    let (rogue_pk, _rogue_sk) = gen_pq_keypair(&env);
+    let (rogue_pk, rogue_sk) = gen_pq_keypair(&env);
     let deadline = 1_800_003_600u64;
 
     register_managed_helper(&env, &client, &admin_sk, 6001, "Veto Treasury", &owner_pk, &owner_sk, 0, deadline);
@@ -527,16 +531,18 @@ fn test_key_rotation_clears_stale_pending_recovery() {
     let set_msg = client.preview_set_guardians_msg(&6001, &gh, &1, &3600, &0, &deadline);
     client.set_guardians_pq(&6001, &gh, &1, &3600, &0, &deadline, &sign_pq(&env, &owner_sk, &set_msg));
 
-    // Guardian initiates recovery
-    let rec_msg = client.preview_init_recovery_msg(&6001, &rogue_pk, &1, &deadline);
+    // Guardian initiates recovery (recovery_nonce = 0 -> 1)
+    let rec_msg = client.preview_init_recovery_msg(&6001, &rogue_pk, &1, &0, &deadline);
+    let rogue_pop = sign_pq(&env, &rogue_sk, &client.preview_sub_pop_msg(&6001, &rogue_pk));
     let mut apps = soroban_sdk::Vec::new(&env);
     apps.push_back(GuardianApproval { guardian_pk: g1_pk, signature: sign_pq(&env, &g1_sk, &rec_msg) });
-    client.initiate_recovery_pq(&6001, &rogue_pk, &apps, &deadline);
+    client.initiate_recovery_pq(&6001, &rogue_pk, &rogue_pop, &apps, &deadline);
     assert!(client.get_recovery(&6001).is_some());
 
     // Owner rotates master PQ key -> Audit v2.1 Fix A MUST auto-clear stale recovery!
     let rot_msg = client.preview_rotate_key_message(&6001, &owner_pk2, &1, &deadline);
-    client.rotate_pq_key(&6001, &owner_pk2, &1, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
+    let owner2_pop = sign_pq(&env, &owner_sk2, &client.preview_sub_pop_msg(&6001, &owner_pk2));
+    client.rotate_pq_key(&6001, &owner_pk2, &owner2_pop, &1, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
     assert!(client.get_recovery(&6001).is_none());
 
     env.ledger().set_timestamp(1_800_000_000 + 4000);
@@ -572,4 +578,88 @@ fn test_cross_session_epoch_replay_with_same_ed25519_key_panics() {
 
     // Audit v2.1 Fix B: Replaying old epoch-1 signature under epoch-2 MUST panic in ed25519_verify!
     client.spend_session_ed25519(&6002, &xlm, &dest, &10_000_000, &0, &deadline, &old_sig);
+}
+
+#[test]
+fn test_v22_zero_timelock_rejected_and_rotate_pq_key_revokes_ed25519_session() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (owner_pk2, owner_sk2) = gen_pq_keypair(&env);
+    let (g1_pk, _g1_sk) = gen_pq_keypair(&env);
+    let (ed_pk, ed_sk) = gen_ed_keypair(&env, [55u8; 32]);
+    let deadline = 1_800_003_600u64;
+    let expiry = 1_800_010_000u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 7001, "Hardened Vault", &owner_pk, &owner_sk, 0, deadline);
+    client.deposit_muxed(&depositor, &MuxedAddress::new(vault_id, 7001), &xlm, &500_000_000);
+
+    // QM-CRIT-1a: Zero / sub-60s guardian timelock MUST be rejected!
+    let h1: BytesN<32> = env.crypto().sha256(&g1_pk.clone().into()).into();
+    let mut gh = soroban_sdk::Vec::new(&env);
+    gh.push_back(h1);
+    let bad_tl_msg = client.preview_set_guardians_msg(&7001, &gh, &1, &0, &0, &deadline);
+    assert_eq!(
+        client.try_set_guardians_pq(&7001, &gh, &1, &0, &0, &deadline, &sign_pq(&env, &owner_sk, &bad_tl_msg)),
+        Err(Ok(VaultError::InvalidGuardianConfig))
+    );
+
+    // Authorize Ed25519 operational session key
+    let a1 = client.preview_auth_session_msg(&7001, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline);
+    client.authorize_session_pq(&7001, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline, &sign_pq(&env, &owner_sk, &a1));
+
+    // QM-CRIT-2: Rotating Master ML-DSA-65 key MUST auto-revoke the active Ed25519 session!
+    let rot_msg = client.preview_rotate_key_message(&7001, &owner_pk2, &1, &deadline);
+    let pop2 = sign_pq(&env, &owner_sk2, &client.preview_sub_pop_msg(&7001, &owner_pk2));
+    client.rotate_pq_key(&7001, &owner_pk2, &pop2, &1, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
+
+    let dest: MuxedAddress = Address::generate(&env).into();
+    let spend_msg = client.preview_session_spend_msg(&7001, &xlm, &dest, &10_000_000, &1, &0, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&7001, &xlm, &dest, &10_000_000, &0, &deadline, &sign_ed(&env, &ed_sk, &spend_msg)),
+        Err(Ok(VaultError::SessionRevoked))
+    );
+}
+
+#[test]
+#[should_panic]
+fn test_v22_recovery_replay_timelock_reset_dos_panics() {
+    let (env, _vault_id, client, admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (g1_pk, g1_sk) = gen_pq_keypair(&env);
+    let (new_pk, new_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 7002, "Replay Guard", &owner_pk, &owner_sk, 0, deadline);
+    let h1: BytesN<32> = env.crypto().sha256(&g1_pk.clone().into()).into();
+    let mut gh = soroban_sdk::Vec::new(&env);
+    gh.push_back(h1);
+    let set_msg = client.preview_set_guardians_msg(&7002, &gh, &1, &3600, &0, &deadline);
+    client.set_guardians_pq(&7002, &gh, &1, &3600, &0, &deadline, &sign_pq(&env, &owner_sk, &set_msg));
+
+    let rec_msg = client.preview_init_recovery_msg(&7002, &new_pk, &1, &0, &deadline);
+    let pop = sign_pq(&env, &new_sk, &client.preview_sub_pop_msg(&7002, &new_pk));
+    let mut apps = soroban_sdk::Vec::new(&env);
+    apps.push_back(GuardianApproval { guardian_pk: g1_pk, signature: sign_pq(&env, &g1_sk, &rec_msg) });
+
+    // First initiation succeeds and increments recovery_nonce 0 -> 1
+    client.initiate_recovery_pq(&7002, &new_pk, &pop, &apps, &deadline);
+    assert_eq!(client.get_recovery_nonce(&7002), 1);
+
+    // QM-CRIT-1b: Replaying the exact same guardian approval TX to reset executable_at MUST panic!
+    client.initiate_recovery_pq(&7002, &new_pk, &pop, &apps, &deadline);
+}
+
+#[test]
+#[should_panic]
+fn test_v22_rotate_pq_key_forged_new_key_pop_panics() {
+    let (env, _vault_id, client, admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (rogue_pk, _rogue_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 7003, "PoP Guard", &owner_pk, &owner_sk, 0, deadline);
+    let rot_msg = client.preview_rotate_key_message(&7003, &rogue_pk, &0, &deadline);
+    let forged_pop = BytesN::from_array(&env, &[0x99u8; 3309]);
+    // QM-CRIT-3: Forged PoP on replacement key MUST panic so sub-account can never be bricked!
+    client.rotate_pq_key(&7003, &rogue_pk, &forged_pop, &0, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
 }
