@@ -323,8 +323,8 @@ function decodeStrKey(str: string, expectedVersion: number): Uint8Array {
 }
 
 export function encodeCap84WAddress(contractId: string, subId: bigint): string {
-  if (subId < 0n || subId > 0xffff_ffff_ffff_ffffn) {
-    throw new Error("sub_id must fit in unsigned 64-bit integer");
+  if (subId <= 0n || subId > 0xffff_ffff_ffff_ffffn) {
+    throw new Error("sub_id must be between 1 and 2^64 - 1");
   }
   const contractBytes = decodeStrKey(contractId, VERSION_CONTRACT);
   if (contractBytes.length !== 32) {

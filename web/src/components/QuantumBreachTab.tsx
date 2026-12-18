@@ -84,28 +84,37 @@ const STAGES = [
   },
 ];
 
+function findTxFee(methodSubstr: string, fallback: number): number {
+  const tx = DEPLOYMENT.transactions.find((t) => t.method.includes(methodSubstr));
+  return tx ? Number(tx.minResourceFeeStroops) : fallback;
+}
+
 const FEE_BENCHMARKS = [
   {
     name: "revoke_session_pq (CAP-87 ML-DSA-65 Kill Switch)",
-    stroops: 21733,
+    stroops: findTxFee("revoke_session_pq", 21751),
     color: "bg-emerald-400",
   },
   {
     name: "spend_session_ed25519 (Scoped Ed25519 Spend)",
-    stroops: 24227,
+    stroops: findTxFee("spend_session_ed25519", 24250),
     color: "bg-amber-400",
   },
   {
     name: "withdraw_pq (CAP-87 Native ML-DSA-65 Withdrawal)",
-    stroops: 30299,
+    stroops: findTxFee("withdraw_pq", 30307),
     color: "bg-sky-400",
   },
   {
     name: "PqAccount::__check_auth (Hybrid Ed25519 + ML-DSA-65 + W... Deposit)",
-    stroops: 30768,
+    stroops: findTxFee("__check_auth", 30826),
     color: "bg-purple-400",
   },
 ];
+
+const KILL_SWITCH_TX_URL =
+  DEPLOYMENT.transactions.find((t) => t.method === "revoke_session_pq")?.explorerUrl ??
+  DEPLOYMENT.contracts.quantumMux.explorerUrl;
 
 export function QuantumBreachTab({ session1001 }: { session1001: Session1001State | null }) {
   const [stageIdx, setStageIdx] = useState(3);
@@ -221,7 +230,7 @@ export function QuantumBreachTab({ session1001 }: { session1001: Session1001Stat
             </p>
           </div>
           <a
-            href={DEPLOYMENT.transactions[9].explorerUrl}
+            href={KILL_SWITCH_TX_URL}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"

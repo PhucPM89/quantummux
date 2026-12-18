@@ -54,7 +54,11 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
                 Reusable CAP-87 Post-Quantum Smart Account (<span className="mono">pq_account</span>)
               </h2>
               <p className="mt-1 text-xs text-slate-400">
-                Standalone <span className="mono">9,244-byte</span> Soroban{" "}
+                Standalone{" "}
+                <span className="mono">
+                  {DEPLOYMENT.contracts.pqAccount.wasmSizeBytes.toLocaleString("en-US")}-byte
+                </span>{" "}
+                Soroban{" "}
                 <span className="mono">CustomAccountInterface</span> contract deployed live on Stellar Testnet so ANY
                 Stellar dApp can upgrade to NIST FIPS-204 ML-DSA-65 or Hybrid Ed25519 + ML-DSA-65 authentication.
               </p>
@@ -144,7 +148,10 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
               <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <span>
                 <strong className="text-white">Compact Footprint:</strong> Optimized release WASM is only{" "}
-                <span className="mono">9,244 bytes</span>.
+                <span className="mono">
+                  {DEPLOYMENT.contracts.pqAccount.wasmSizeBytes.toLocaleString("en-US")} bytes
+                </span>
+                .
               </span>
             </li>
           </ul>
