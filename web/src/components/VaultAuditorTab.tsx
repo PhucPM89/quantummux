@@ -199,7 +199,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
             <ArrowRightLeft className="h-4 w-4 text-purple-400" />
           </div>
           <div className="mt-2 text-2xl font-bold text-white">
-            #{state.solvency.ledgerSequence.toLocaleString()}
+            #{state.solvency.ledgerSequence.toLocaleString("en-US")}
           </div>
           <p className="mt-1 text-xs text-slate-400">
             Deposits: {state.vaultStats.totalMuxedDeposits} · Clearings:{" "}
@@ -553,7 +553,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                     {(Number(tx.minResourceFeeStroops) / 1e7).toFixed(5)} XLM
                   </td>
                   <td className="mono py-2.5 pr-3 text-slate-400">
-                    {tx.txByteSize.toLocaleString()} B
+                    {tx.txByteSize.toLocaleString("en-US")} B
                   </td>
                   <td className="py-2.5 text-right">
                     <a

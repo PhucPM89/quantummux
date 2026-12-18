@@ -19,10 +19,19 @@ const HEX_RE = /^[0-9a-fA-F]+$/;
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ error: "Expected JSON object body" }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Malformed JSON request body" }, { status: 400 });
+    }
     const { action, label, pqPkHex, popSigHex } = body as {
       action: "preview" | "verify";
-      label: string;
+      label: unknown;
       pqPkHex: string;
       popSigHex?: string;
     };
@@ -33,7 +42,8 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const cleanLabel = (label || "Browser Sovereign PQ").trim().slice(0, 64);
+    const rawLabel = typeof label === "string" ? label.trim() : "";
+    const cleanLabel = (rawLabel || "Browser Sovereign PQ").slice(0, 64);
     const pqPkBuf = Buffer.from(pqPkHex, "hex");
     const qmux = DEPLOYMENT.contracts.quantumMux.contractId;
     const contract = new Contract(qmux);

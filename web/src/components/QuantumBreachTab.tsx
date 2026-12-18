@@ -77,7 +77,7 @@ const STAGES = [
     classicBalance: 0,
     qmuxBalance: 77,
     summary:
-      "Treasury broadcasts a single revoke_session_pq transaction (fee: 0.00217 XLM) signed by Master ML-DSA-65. The compromised Ed25519 key is permanently burned on-chain.",
+      "Treasury broadcasts a single revoke_session_pq transaction (fee: 0.00218 XLM) signed by Master ML-DSA-65. The compromised Ed25519 key is permanently burned on-chain.",
     outcome:
       "Even a 1-stroop spend attempt with the stolen Ed25519 key fails forever with HostError: Error(Contract, #21) SessionRevoked.",
     verdict: "NEUTRALIZED",
@@ -191,7 +191,7 @@ export function QuantumBreachTab({ session1001 }: { session1001: Session1001Stat
                 ATTACKS REPELLED BY STELLAR PROTOCOL 30
               </span>
               <span className="mono text-[11px] text-slate-400">
-                Executed at {new Date(liveAttacks.executedAt).toLocaleTimeString()}
+                Executed at {new Date(liveAttacks.executedAt).toLocaleTimeString("en-US")}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

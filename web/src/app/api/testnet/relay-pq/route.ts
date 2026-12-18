@@ -180,7 +180,16 @@ export async function POST(req: NextRequest) {
     const relayer = Keypair.fromSecret(relayerSecret);
     const qmux = DEPLOYMENT.contracts.quantumMux.contractId;
     const xlm = DEPLOYMENT.xlmSacAddress;
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ error: "Expected JSON object body" }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Malformed JSON request body" }, { status: 400 });
+    }
 
     if (body.action === "mint_and_fund") {
       const clientIp = getClientIp(req);
@@ -202,7 +211,8 @@ export async function POST(req: NextRequest) {
       if (typeof popSigHex !== "string" || popSigHex.length !== 3309 * 2 || !HEX_RE.test(popSigHex)) {
         return NextResponse.json({ error: "Invalid ML-DSA-65 signature hex (expected 6,618 hex chars)" }, { status: 400 });
       }
-      const cleanLabel = (label || "Judge Live PQ Vault").trim().slice(0, 64);
+      const rawLabel = typeof label === "string" ? label.trim() : "";
+      const cleanLabel = (rawLabel || "Judge Live PQ Vault").slice(0, 64);
       const pqPkBuf = Buffer.from(pqPkHex, "hex");
       const popSigBuf = Buffer.from(popSigHex, "hex");
 
