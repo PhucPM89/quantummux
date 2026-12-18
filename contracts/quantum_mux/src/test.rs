@@ -52,7 +52,7 @@ fn register_managed_helper(
     let label_str = String::from_str(env, label);
     let pop_msg = client.preview_register_self_msg(&sub_id, &label_str, owner_pk);
     let pop_sig = sign_pq(env, owner_sk, &pop_msg);
-    let admin_msg = client.preview_register_managed_msg(&sub_id, owner_pk, &admin_nonce, &deadline);
+    let admin_msg = client.preview_register_managed_msg(&sub_id, &label_str, owner_pk, &admin_nonce, &deadline);
     let admin_sig = sign_pq(env, admin_sk, &admin_msg);
     client.register_managed_sub(
         &sub_id,
@@ -323,7 +323,7 @@ fn test_quantum_breach_scoped_ed25519_session_and_mldsa65_kill_switch() {
     let bad_id = DERIVED_SUB_ID_FLAG | 42;
     let bad_label = String::from_str(&env, "Collision Attempt");
     let bad_pop = sign_pq(&env, &treasury_sk, &client.preview_register_self_msg(&bad_id, &bad_label, &treasury_pk));
-    let bad_adm = sign_pq(&env, &admin_sk, &client.preview_register_managed_msg(&bad_id, &treasury_pk, &0, &deadline));
+    let bad_adm = sign_pq(&env, &admin_sk, &client.preview_register_managed_msg(&bad_id, &bad_label, &treasury_pk, &0, &deadline));
     assert_eq!(
         client.try_register_managed_sub(&bad_id, &bad_label, &treasury_pk, &bad_pop, &0, &deadline, &bad_adm),
         Err(Ok(VaultError::InvalidSubAccountId))

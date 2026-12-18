@@ -125,7 +125,7 @@ export default function HomePage() {
 
             <h1 className="mt-3 flex items-center gap-2.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
               <ShieldCheck className="h-7 w-7 text-sky-400" />
-              QuantumMux
+              QuantumMux v2.3
               <span className="text-base font-normal text-slate-400">
                 / Zero-Deploy Post-Quantum Omnibus Vault
               </span>

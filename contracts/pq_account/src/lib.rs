@@ -120,8 +120,9 @@ impl PqAccount {
     }
 
     /// Rotates keys or upgrades from Hybrid -> PqOnly mode. Authorized via `__check_auth`
-    /// AND verified by ML-DSA-65 Proof-of-Possession (`new_pq_pop_sig`) under `new_pq_pk`
-    /// so a corrupted key can NEVER permanently brick the smart account.
+    /// AND verified by ML-DSA-65 Proof-of-Possession (`new_pq_pop_sig`) under `new_pq_pk`,
+    /// PLUS Ed25519 Proof-of-Possession (`new_ed25519_pop_sig`) when `new_mode == HybridEd25519AndPq`,
+    /// so a corrupted PQ OR Ed25519 key can NEVER permanently brick the smart account.
     /// Blocked while account is frozen (must unfreeze via `set_frozen(false)` first).
     pub fn update_keys(
         env: Env,
@@ -129,6 +130,7 @@ impl PqAccount {
         new_pq_pk: BytesN<1952>,
         new_pq_pop_sig: BytesN<3309>,
         new_ed25519_pk: Option<BytesN<32>>,
+        new_ed25519_pop_sig: Option<BytesN<64>>,
     ) -> Result<(), AccountError> {
         env.current_contract_address().require_auth();
         bump_instance(&env);
@@ -149,6 +151,13 @@ impl PqAccount {
         let ctx = Bytes::from_slice(&env, PQ_ACCOUNT_CONTEXT);
         env.crypto()
             .ml_dsa_65_verify(&new_pq_pk, &pop_msg, &new_pq_pop_sig, &ctx);
+
+        // Audit v2.3 Fix (QM-R3-HIGH-1): Mandatory Ed25519 Proof-of-Possession in Hybrid mode.
+        if new_mode == AuthMode::HybridEd25519AndPq {
+            let ed_pk = new_ed25519_pk.clone().ok_or(AccountError::InvalidConfig)?;
+            let ed_pop = new_ed25519_pop_sig.ok_or(AccountError::MissingEd25519Signature)?;
+            env.crypto().ed25519_verify(&ed_pk, &pop_msg, &ed_pop);
+        }
 
         state.mode = new_mode;
         state.pq_pk = new_pq_pk;

@@ -180,8 +180,19 @@ fn test_pq_only_hybrid_and_freeze_enforcement() {
             .try_sign(&pop_raw[..pop_len], PQ_ACCOUNT_CONTEXT)
             .expect("sign pop"),
     );
-    pq_only_client.update_keys(&AuthMode::PqOnly, &new_pq_pk, &pop_sig, &None);
+    pq_only_client.update_keys(&AuthMode::PqOnly, &new_pq_pk, &pop_sig, &None, &None);
     assert_eq!(pq_only_client.get_state().pq_pk, new_pq_pk);
+
+    // 4. Audit v2.3 (QM-R3-HIGH-1): Rotating to HybridEd25519AndPq requires BOTH ML-DSA-65 PoP AND Ed25519 PoP!
+    let new_ed_sk = SigningKey::from_bytes(&[88u8; 32]);
+    let new_ed_pk = BytesN::from_array(&env, &new_ed_sk.verifying_key().to_bytes());
+    let ed_pop_sig = BytesN::from_array(&env, &new_ed_sk.sign(&pop_raw[..pop_len]).to_bytes());
+    assert_eq!(
+        pq_only_client.try_update_keys(&AuthMode::HybridEd25519AndPq, &new_pq_pk, &pop_sig, &Some(new_ed_pk.clone()), &None),
+        Err(Ok(AccountError::MissingEd25519Signature))
+    );
+    pq_only_client.update_keys(&AuthMode::HybridEd25519AndPq, &new_pq_pk, &pop_sig, &Some(new_ed_pk.clone()), &Some(ed_pop_sig));
+    assert_eq!(pq_only_client.get_state().mode, AuthMode::HybridEd25519AndPq);
 }
 
 #[test]
@@ -197,5 +208,5 @@ fn test_pq_account_update_keys_forged_pop_panics() {
     );
     let client = PqAccountClient::new(&env, &account);
     let forged_pop = BytesN::from_array(&env, &[0x42; 3309]);
-    client.update_keys(&AuthMode::PqOnly, &rogue_pk, &forged_pop, &None);
+    client.update_keys(&AuthMode::PqOnly, &rogue_pk, &forged_pop, &None, &None);
 }

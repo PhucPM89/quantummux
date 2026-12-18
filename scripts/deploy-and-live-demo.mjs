@@ -414,6 +414,7 @@ async function main() {
   ]);
   const adm1001 = await simulateRead(deployer, quantumMuxId, "preview_register_managed_msg", [
     u64ScVal(1001),
+    strScVal(sub1001Label),
     bytesScVal(treasuryPq.publicKey),
     u64ScVal(0),
     u64ScVal(deadline),
@@ -447,6 +448,7 @@ async function main() {
   ]);
   const adm1002 = await simulateRead(deployer, quantumMuxId, "preview_register_managed_msg", [
     u64ScVal(1002),
+    strScVal(sub1002Label),
     bytesScVal(deskPq.publicKey),
     u64ScVal(1),
     u64ScVal(deadline),
@@ -829,7 +831,7 @@ async function main() {
     JSON.parse(JSON.stringify(obj, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 
   const deploymentManifest = {
-    version: "2.2.0",
+    version: "2.3.0",
     network: "Stellar Testnet (Protocol 30)",
     rpcUrl: RPC_URL,
     networkPassphrase: NETWORK_PASSPHRASE,

@@ -638,12 +638,15 @@ fn build_register_self_payload(
 fn build_register_managed_admin_payload(
     env: &Env,
     sub_id: u64,
+    label: &String,
     pq_pk: &BytesN<1952>,
     admin_nonce: u64,
     deadline: u64,
 ) -> Bytes {
     let mut msg = init_domain_payload(env, b"QMUX:V1:REG_MANAGED:");
     append_u64_be(&mut msg, sub_id);
+    let label_hash = env.crypto().sha256(&label.to_xdr(env));
+    msg.extend_from_slice(&label_hash.to_array());
     let pk_hash = env.crypto().sha256(&pq_pk.clone().into());
     msg.extend_from_slice(&pk_hash.to_array());
     append_u64_be(&mut msg, admin_nonce);
@@ -1063,10 +1066,10 @@ impl QuantumMux {
             return Err(VaultError::SubAccountAlreadyExists);
         }
 
-        // Verify vault admin ML-DSA-65 authorization
+        // Verify vault admin ML-DSA-65 authorization (binds sub_id + label + pq_pk + admin_nonce + deadline)
         let admin_pk: BytesN<1952> = env.storage().instance().get(&DataKey::AdminPk).unwrap();
         let admin_msg =
-            build_register_managed_admin_payload(&env, sub_id, &pq_pk, admin_nonce, deadline);
+            build_register_managed_admin_payload(&env, sub_id, &label, &pq_pk, admin_nonce, deadline);
         verify_ml_dsa_65(&env, &admin_pk, &admin_msg, &admin_sig);
 
         // Verify sub-account owner Proof-of-Possession (binds label + sub_id + pq_pk)
@@ -1367,8 +1370,18 @@ impl QuantumMux {
         write_total_accounted(&env, &token, new_total);
         increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
 
+        // Audit v2.3 Fix (QM-R3-CRIT-1): Verify exact outbound custody delta on withdrawals!
+        let vault_addr = env.current_contract_address();
         let tc = token::Client::new(&env, &token);
-        tc.transfer(&env.current_contract_address(), &to, &amount);
+        let bal_before = tc.balance(&vault_addr);
+        tc.transfer(&vault_addr, &to, &amount);
+        let bal_after = tc.balance(&vault_addr);
+        let delta = bal_before
+            .checked_sub(bal_after)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if delta != amount || bal_after < new_total {
+            return Err(VaultError::CustodyDeltaMismatch);
+        }
 
         PqWithdrawalSettled {
             sub_id,
@@ -1801,8 +1814,18 @@ impl QuantumMux {
         write_total_accounted(&env, &token, new_total);
         increment_instance_counter(&env, &DataKey::TotalSessionSpends)?;
 
+        // Audit v2.3 Fix (QM-R3-CRIT-1): Verify exact outbound custody delta on session spends!
+        let vault_addr = env.current_contract_address();
         let tc = token::Client::new(&env, &token);
-        tc.transfer(&env.current_contract_address(), &to, &amount);
+        let bal_before = tc.balance(&vault_addr);
+        tc.transfer(&vault_addr, &to, &amount);
+        let bal_after = tc.balance(&vault_addr);
+        let delta = bal_before
+            .checked_sub(bal_after)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if delta != amount || bal_after < new_total {
+            return Err(VaultError::CustodyDeltaMismatch);
+        }
 
         SessionSpendSettled {
             sub_id,
@@ -2311,11 +2334,12 @@ impl QuantumMux {
     pub fn preview_register_managed_msg(
         env: Env,
         sub_id: u64,
+        label: String,
         pq_pk: BytesN<1952>,
         admin_nonce: u64,
         deadline: u64,
     ) -> Bytes {
-        build_register_managed_admin_payload(&env, sub_id, &pq_pk, admin_nonce, deadline)
+        build_register_managed_admin_payload(&env, sub_id, &label, &pq_pk, admin_nonce, deadline)
     }
 
     pub fn preview_rotate_admin_msg(

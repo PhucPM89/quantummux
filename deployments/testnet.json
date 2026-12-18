@@ -1,31 +1,31 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "network": "Stellar Testnet (Protocol 30)",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "deployedAt": "2026-12-18T10:51:03.285Z",
+  "deployedAt": "2026-12-18T11:03:26.639Z",
   "deployerAddress": "GCWYWCVPJDHPZBUFR7PISNNV7J2AFLXABFPNWUUJRZD7SYDXT3SHTQT5",
   "xlmSacAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "contracts": {
     "quantumMux": {
-      "contractId": "CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOZTV",
-      "wasmSizeBytes": 51932,
+      "contractId": "CAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6APFE",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6APFE",
+      "wasmSizeBytes": 52442,
       "exportedFunctions": 47
     },
     "pqAccount": {
-      "contractId": "CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CBXOWUIXPKOCZ5ZLX7WAEOAU34K65XUIRD3GXNFGIQ4VATQH6TGVAGAU",
-      "wasmSizeBytes": 10067,
+      "contractId": "CCKAL4JDNB4KFAWUNHWT6JFMXIYTWDGLMCO45TJKLKVBYKVUOVYED7IL",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCKAL4JDNB4KFAWUNHWT6JFMXIYTWDGLMCO45TJKLKVBYKVUOVYED7IL",
+      "wasmSizeBytes": 10362,
       "exportedFunctions": 6,
-      "liveCheckAuthTxHash": "4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7",
-      "liveCheckAuthExplorerUrl": "https://stellar.expert/explorer/testnet/tx/4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7",
+      "liveCheckAuthTxHash": "75b7fb3663b958303760207d0b9c3558d79036e3f09f5c8a506fc74342434beb",
+      "liveCheckAuthExplorerUrl": "https://stellar.expert/explorer/testnet/tx/75b7fb3663b958303760207d0b9c3558d79036e3f09f5c8a506fc74342434beb",
       "state": {
         "mode": "HybridEd25519AndPq",
         "allowContractDeploy": false,
         "frozen": false,
-        "pqPkPrefixHex": "44fe14eef3e794086d262e18cfbde389",
-        "ed25519PkHex": "0d5127cb0c8d3c741766ad3f7fb363809a96783c585e55e7581be2f023e9279b"
+        "pqPkPrefixHex": "4f41fa6e67394e86eaca114303968100",
+        "ed25519PkHex": "4c1c338400890a5eaeb6cd23f2eb3511128ef822b3e5a5edbc95417de207c50c"
       }
     }
   },
@@ -34,25 +34,25 @@
       "subId": "1001",
       "label": "Institutional Treasury",
       "type": "managed",
-      "wAddress": "WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOAAAAAAAAAAD5F3EM",
+      "wAddress": "WAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6AAAAAAAAAAAD5GMS4",
       "xlmBalanceStroops": "770000000",
-      "pqPkPrefixHex": "17a4efd3eb30c6dde2ae6a0d7af48863"
+      "pqPkPrefixHex": "5711240a877f30c3fdb626b3b8c772de"
     },
     {
       "subId": "1002",
       "label": "Market Desk",
       "type": "managed",
-      "wAddress": "WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QOAAAAAAAAAAD5IKXM",
+      "wAddress": "WAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6AAAAAAAAAAAD5L5B4",
       "xlmBalanceStroops": "400000000",
-      "pqPkPrefixHex": "314d9e5d86de43e521d25d4e9d70bec9"
+      "pqPkPrefixHex": "f1f0eceacf607101409f73840e188270"
     },
     {
-      "subId": "18217555767115567189",
+      "subId": "18108135230290712884",
       "label": "Alice Sovereign PQ",
       "type": "self-derived-bit63",
-      "wAddress": "WCLYZEFWCEXNSVQAFMATG6WFFIM43T322WE36FLZ2BPTIV3B5G7QP7GRYJZQ5SWQKUUEA",
+      "wAddress": "WAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6B62NAUGQUNWZGS2B6",
       "xlmBalanceStroops": "150000000",
-      "pqPkPrefixHex": "433523c34aa6cbbae61f3caf940ba952"
+      "pqPkPrefixHex": "7454e0f379ea1c0259b5c59227810ccd"
     }
   ],
   "guardians1001": {
@@ -60,15 +60,15 @@
     "totalGuardians": 3,
     "timelockSeconds": 3600,
     "guardianHashPrefixes": [
-      "3109a1b8b246c0c8ee92df8f",
-      "fde3d844835bbb1bf1eba105",
-      "3c7320ec95407f5954c136ac"
+      "4a3dd8db67757498da400294",
+      "ab9d614e0f82a1b66f07a36d",
+      "2d2f35d63c844c52d2f864d1"
     ]
   },
   "liveSolvencyAudit": {
     "is_solvent": true,
-    "ledger_sequence": 6313480,
-    "ledger_timestamp": "1797591055",
+    "ledger_sequence": 6313629,
+    "ledger_timestamp": "1797591800",
     "live_balance": "1320000000",
     "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "total_accounted": "1320000000",
@@ -86,110 +86,110 @@
     {
       "label": "Register Managed Sub-Account #1001 (Dual ML-DSA-65)",
       "method": "register_managed_sub",
-      "hash": "622b31c588c5f7870dc3d3e5f85185f997467e0f5caad8064c450f98442d3539",
-      "ledger": 6313467,
-      "minResourceFeeStroops": "1639925",
+      "hash": "9b105bc97d971655f2fae87b69959dc51c315a736763142418f4151b7f1e1f7b",
+      "ledger": 6313615,
+      "minResourceFeeStroops": "1642009",
       "txByteSize": 12152,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/622b31c588c5f7870dc3d3e5f85185f997467e0f5caad8064c450f98442d3539"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9b105bc97d971655f2fae87b69959dc51c315a736763142418f4151b7f1e1f7b"
     },
     {
       "label": "Register Managed Sub-Account #1002 (Dual ML-DSA-65)",
       "method": "register_managed_sub",
-      "hash": "f61ac34c4d0cbdca515738b15dd36f78de50fb8a67474c0890b86cdc2ef9e438",
-      "ledger": 6313468,
-      "minResourceFeeStroops": "1631568",
+      "hash": "14d22783f17b2f72152080bab42f4e52d2741ef548448a37c2f2071829f4a832",
+      "ledger": 6313617,
+      "minResourceFeeStroops": "1633642",
       "txByteSize": 12136,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f61ac34c4d0cbdca515738b15dd36f78de50fb8a67474c0890b86cdc2ef9e438"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/14d22783f17b2f72152080bab42f4e52d2741ef548448a37c2f2071829f4a832"
     },
     {
       "label": "Permissionless Self-Derived PQ Sub-Account (Bit-63 Namespace)",
       "method": "register_self_pq",
-      "hash": "d562224491787ba4371a16c0aa7f2b406ef78146eb12cbb15fef884468ee18a9",
-      "ledger": 6313469,
-      "minResourceFeeStroops": "1628205",
+      "hash": "d426888deaba5c49797833e173cba38215fafc16327a86e34e1dd25187c92389",
+      "ledger": 6313618,
+      "minResourceFeeStroops": "1630281",
       "txByteSize": 7664,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/d562224491787ba4371a16c0aa7f2b406ef78146eb12cbb15fef884468ee18a9"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/d426888deaba5c49797833e173cba38215fafc16327a86e34e1dd25187c92389"
     },
     {
       "label": "CAP-84 W... Deposit 150 XLM into #1001",
       "method": "deposit_muxed",
-      "hash": "a3c9e742dd9295628b802bb39d003a8f8426ffc1b9d70c5a28a8facddc0fb45b",
-      "ledger": 6313470,
-      "minResourceFeeStroops": "898237",
+      "hash": "b71e44d940a64fcf4eb7faab7b4792b2099faa956f1632146c997b1b5bfc8b18",
+      "ledger": 6313619,
+      "minResourceFeeStroops": "899376",
       "txByteSize": 1916,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a3c9e742dd9295628b802bb39d003a8f8426ffc1b9d70c5a28a8facddc0fb45b"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b71e44d940a64fcf4eb7faab7b4792b2099faa956f1632146c997b1b5bfc8b18"
     },
     {
       "label": "Amortized Batch PQ Clearing: 1 ML-DSA-65 Sig -> 2 W... Sub-Accounts (50 XLM)",
       "method": "batch_transfer_internal_pq",
-      "hash": "954ea672beb7804c64539c17b1dcfcb4d151b0db3717509bea8c631cc1224954",
-      "ledger": 6313471,
-      "minResourceFeeStroops": "467359",
+      "hash": "1864e9072ff33573370f0ae28aeea898ba5c425235a965ba2ed059fd0453ba2b",
+      "ledger": 6313620,
+      "minResourceFeeStroops": "467926",
       "txByteSize": 6364,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/954ea672beb7804c64539c17b1dcfcb4d151b0db3717509bea8c631cc1224954"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1864e9072ff33573370f0ae28aeea898ba5c425235a965ba2ed059fd0453ba2b"
     },
     {
       "label": "CAP-87 Native ML-DSA-65 Withdrawal 20 XLM (#1001)",
       "method": "withdraw_pq",
-      "hash": "057b9939f315b86c7330e466fdd0b15ba3bc44cbe32d2f818fc5b5ee4c00e399",
-      "ledger": 6313472,
-      "minResourceFeeStroops": "30307",
+      "hash": "ae6c6786414c0c1a2153b79cd35cf06a3c2b816f310ffed5b13249cddf4ded32",
+      "ledger": 6313621,
+      "minResourceFeeStroops": "30334",
       "txByteSize": 5964,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/057b9939f315b86c7330e466fdd0b15ba3bc44cbe32d2f818fc5b5ee4c00e399"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ae6c6786414c0c1a2153b79cd35cf06a3c2b816f310ffed5b13249cddf4ded32"
     },
     {
       "label": "Configure 2-of-3 Post-Quantum Guardians (3600s Timelock) on #1001",
       "method": "set_guardians_pq",
-      "hash": "db8c0171e41ee5b02f819d5552df6f817df0b8f4906f8b065f96ae0ec412e73c",
-      "ledger": 6313473,
-      "minResourceFeeStroops": "256948",
+      "hash": "2425f0624d1b699b6d4d31bffc23f9ca31c3f53d7f47e518311446f4fbb43f2f",
+      "ledger": 6313622,
+      "minResourceFeeStroops": "257173",
       "txByteSize": 5496,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/db8c0171e41ee5b02f819d5552df6f817df0b8f4906f8b065f96ae0ec412e73c"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2425f0624d1b699b6d4d31bffc23f9ca31c3f53d7f47e518311446f4fbb43f2f"
     },
     {
       "label": "Master ML-DSA-65 Authorizes Scoped Ed25519 Session Key",
       "method": "authorize_session_pq",
-      "hash": "c4c30a1db42bdb4008bd95b4b7c62cc971cdc2cfe77c5c5bbf45d7169e0978ac",
-      "ledger": 6313474,
-      "minResourceFeeStroops": "335961",
+      "hash": "d96cefe90f35c9b438517632537f338a5103fb3a53469129f1ba5ea037ba4af1",
+      "ledger": 6313623,
+      "minResourceFeeStroops": "336263",
       "txByteSize": 5356,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c4c30a1db42bdb4008bd95b4b7c62cc971cdc2cfe77c5c5bbf45d7169e0978ac"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/d96cefe90f35c9b438517632537f338a5103fb3a53469129f1ba5ea037ba4af1"
     },
     {
       "label": "Scoped Ed25519 Session Spend 3 XLM",
       "method": "spend_session_ed25519",
-      "hash": "42692983c78807e7fe986ff3739b31255f5656721e7793ec49b55fa9d8aa9a84",
-      "ledger": 6313476,
-      "minResourceFeeStroops": "24250",
+      "hash": "4fc07f606f65aa295216ce463b7ac0145717a44418b4558033d8aa6d58f2c626",
+      "ledger": 6313624,
+      "minResourceFeeStroops": "24277",
       "txByteSize": 1760,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/42692983c78807e7fe986ff3739b31255f5656721e7793ec49b55fa9d8aa9a84"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4fc07f606f65aa295216ce463b7ac0145717a44418b4558033d8aa6d58f2c626"
     },
     {
       "label": "1-TX Master ML-DSA-65 Kill Switch Revokes Compromised Ed25519 Session",
       "method": "revoke_session_pq",
-      "hash": "3976313031431293a8e4390c65511f194e512e8fd7de840eee5e8271297feea9",
-      "ledger": 6313478,
+      "hash": "16ad4cf35ca181364c139fe745a471822611da51670fb19718e3dfaadda0069a",
+      "ledger": 6313626,
       "minResourceFeeStroops": "21751",
       "txByteSize": 5180,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3976313031431293a8e4390c65511f194e512e8fd7de840eee5e8271297feea9"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/16ad4cf35ca181364c139fe745a471822611da51670fb19718e3dfaadda0069a"
     },
     {
       "label": "Fund PqAccount CAP-87 Smart Account with 5 XLM",
       "method": "transfer",
-      "hash": "f9e4dcbb5068ed8564802a84f5e375f8a3e6cfc28e96f137e051abb010e65d22",
-      "ledger": 6313479,
-      "minResourceFeeStroops": "673071",
+      "hash": "12fed0d47fa52ba93f52e337dce8a1ec940cc5744cad0cfeaf5c9f86c50c1967",
+      "ledger": 6313628,
+      "minResourceFeeStroops": "673715",
       "txByteSize": 976,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f9e4dcbb5068ed8564802a84f5e375f8a3e6cfc28e96f137e051abb010e65d22"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/12fed0d47fa52ba93f52e337dce8a1ec940cc5744cad0cfeaf5c9f86c50c1967"
     },
     {
       "label": "LIVE PqAccount::__check_auth (Hybrid Ed25519+ML-DSA-65) -> CAP-84 W... Deposit 5 XLM to #1002",
       "method": "deposit_muxed",
-      "hash": "4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7",
-      "ledger": 6313480,
-      "minResourceFeeStroops": "30826",
+      "hash": "75b7fb3663b958303760207d0b9c3558d79036e3f09f5c8a506fc74342434beb",
+      "ledger": 6313629,
+      "minResourceFeeStroops": "30822",
       "txByteSize": 6848,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4259c5657666d93f89e807cbad6d36e84f231bba5e007c09ab5ee41a2f05cbd7"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/75b7fb3663b958303760207d0b9c3558d79036e3f09f5c8a506fc74342434beb"
     }
   ],
   "breachProofs": [
