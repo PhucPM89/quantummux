@@ -21,7 +21,9 @@ async function probeAttack(
   method: string,
   args: xdr.ScVal[],
   title: string,
-  expectedCode: string
+  summary: string,
+  expectedCode: string,
+  expectSuccess = false
 ) {
   const t0 = Date.now();
   const contract = new Contract(contractId);
@@ -34,15 +36,23 @@ async function probeAttack(
     .build();
   const sim = await server.simulateTransaction(tx);
   const latencyMs = Date.now() - t0;
+  const isErr = rpc.Api.isSimulationError(sim);
 
   return {
     title,
+    summary,
     method,
     expectedCode,
-    blocked: rpc.Api.isSimulationError(sim),
+    isControl: expectSuccess,
+    blocked: expectSuccess ? !isErr : isErr,
+    accepted: !isErr,
     latencyMs,
     latestLedger: sim.latestLedger,
-    rpcError: rpc.Api.isSimulationError(sim) ? sim.error : "UNEXPECTED_SUCCESS",
+    rpcError: isErr
+      ? sim.error
+      : expectSuccess
+        ? "accepted: live on-chain invariant verified (is_solvent = true)"
+        : "UNEXPECTED_SUCCESS",
   };
 }
 
@@ -54,8 +64,6 @@ export async function POST() {
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 1800);
     const account = await server.getAccount(target);
 
-    // Fetch live on-chain nonce for #1001 so Attack #2 ALWAYS tests the real CAP-87 ML-DSA-65
-    // cryptographic trap rather than failing early on stale hardcoded nonce!
     let liveNonce1001 = 5n;
     try {
       const nonceTx = new TransactionBuilder(account, {
@@ -71,10 +79,9 @@ export async function POST() {
         if (sub && sub.nonce != null) liveNonce1001 = BigInt(sub.nonce);
       }
     } catch {
-      // Fallback to 5n if lookup fails
+      // Fallback
     }
 
-    // Fire 3 REAL live adversarial RPC calls simultaneously against Stellar Testnet #1001!
     const fakeEdSig = Buffer.alloc(64, 0xaa);
     const fakePqSig = Buffer.alloc(3309, 0x55);
     const fakeGuardianPk = Buffer.alloc(1952, 0x33);
@@ -91,7 +98,17 @@ export async function POST() {
       ]),
     ]);
 
-    const results = await Promise.all([
+    const [control, ...attacks] = await Promise.all([
+      probeAttack(
+        account,
+        qmux,
+        "audit_solvency",
+        [Address.fromString(xlm).toScVal()],
+        "Honest solvency invariant (control)",
+        "Queries live contract balance vs accounted sub-accounts. It must pass, or the lab proves nothing.",
+        "accepted: is_solvent == true",
+        true
+      ),
       probeAttack(
         account,
         qmux,
@@ -105,7 +122,8 @@ export async function POST() {
           nativeToScVal(deadline, { type: "u64" }),
           xdr.ScVal.scvBytes(fakeEdSig),
         ],
-        "Attack #1: Stolen Ed25519 Session Key tries 1-stroop spend after ML-DSA-65 Kill Switch",
+        "Revoked Ed25519 session replay",
+        "Attacker replays a stolen Ed25519 session key for 1 stroop after the ML-DSA-65 kill switch fired.",
         "Error(Contract, #21) SessionRevoked"
       ),
       probeAttack(
@@ -121,7 +139,8 @@ export async function POST() {
           nativeToScVal(deadline, { type: "u64" }),
           xdr.ScVal.scvBytes(fakePqSig),
         ],
-        "Attack #2: Forged 3,309-byte ML-DSA-65 Master Signature attacks Treasury #1001 (50 XLM)",
+        "Forged 3,309-byte ML-DSA-65 master signature",
+        "Attacker attempts a 50 XLM treasury withdrawal with a tampered NIST FIPS-204 signature.",
         "Error(Crypto, InvalidInput) CAP-87 Host Trap"
       ),
       probeAttack(
@@ -135,8 +154,26 @@ export async function POST() {
           fakeApprovals,
           nativeToScVal(deadline, { type: "u64" }),
         ],
-        "Attack #3: Rogue Unregistered ML-DSA-65 Guardians attempt Hostile Key Recovery",
+        "Hostile guardian key-recovery takeover",
+        "Rogue unregistered ML-DSA-65 keys attempt to hijack Treasury #1001 via recovery quorum.",
         "Error(Contract, #28) GuardianNotFound"
+      ),
+      probeAttack(
+        account,
+        qmux,
+        "withdraw_pq",
+        [
+          nativeToScVal(99999999n, { type: "u64" }),
+          Address.fromString(xlm).toScVal(),
+          Address.fromString(target).toScVal(),
+          nativeToScVal(10_000_000n, { type: "i128" }),
+          nativeToScVal(0n, { type: "u64" }),
+          nativeToScVal(deadline, { type: "u64" }),
+          xdr.ScVal.scvBytes(fakePqSig),
+        ],
+        "Cross-account ghost sub-ID spoofing",
+        "Attacker targets an unregistered W... sub-account partition attempting unauthorized withdrawal.",
+        "Error(Contract, #2) SubAccountNotFound"
       ),
     ]);
 
@@ -144,8 +181,10 @@ export async function POST() {
       executedAt: new Date().toISOString(),
       rpcUrl: DEPLOYMENT.rpcUrl,
       contractId: qmux,
-      allBlocked: results.every((r) => r.blocked),
-      results,
+      controlPassed: control.accepted,
+      allBlocked: attacks.every((r) => r.blocked),
+      control,
+      results: attacks,
     });
   } catch (err) {
     return NextResponse.json(

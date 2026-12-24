@@ -1,10 +1,23 @@
 import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+});
+
 export const metadata: Metadata = {
-  title: "QuantumMux v2.3 — Protocol 30 CAP-84 W... & CAP-87 ML-DSA-65 Vault",
+  title: "QuantumMux — Post-quantum custody, proven on Stellar",
   description:
-    "Zero-Deploy Post-Quantum Omnibus Vault & Institutional Sub-Account Router powered by Stellar Protocol 30 (CAP-84 Muxed Contract Addresses + CAP-87 Native NIST FIPS-204 ML-DSA-65).",
+    "One Soroban vault protects 2⁶⁴ Stellar accounts with native NIST FIPS-204 ML-DSA-65 verification. Zero per-user contract deploy. Live on Stellar Protocol 30 Testnet.",
 };
 
 export default function RootLayout({
@@ -13,8 +26,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200 grid-bg">
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className="min-h-screen bg-[#060709] text-[#0b0d11] antialiased selection:bg-sky-400/25 selection:text-white">
         {children}
       </body>
     </html>

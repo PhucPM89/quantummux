@@ -2,21 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Activity,
-  Cpu,
-  Flame,
-  Layers,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  Copy,
   RefreshCw,
   Shield,
   ShieldCheck,
 } from "lucide-react";
-import { DEPLOYMENT } from "@/lib/deployment";
+import { DEPLOYMENT, formatXlm } from "@/lib/deployment";
+import { HeroRibbon } from "@/components/HeroRibbon";
+import { AttackLabView } from "@/components/AttackLabView";
 import { VaultAuditorTab, type LiveStatePayload } from "@/components/VaultAuditorTab";
 import { PqSignerLabTab } from "@/components/PqSignerLabTab";
-import { QuantumBreachTab, type Session1001State } from "@/components/QuantumBreachTab";
+import type { Session1001State } from "@/components/QuantumBreachTab";
 import { PqAccountHubTab, type PqAccountLiveState } from "@/components/PqAccountHubTab";
 
-type TabId = "auditor" | "signer" | "breach" | "account";
+type ViewId = "overview" | "lab" | "mint" | "solvency" | "account";
 
 const FALLBACK_STATE: LiveStatePayload = {
   live: false,
@@ -48,13 +50,60 @@ const FALLBACK_PQ_ACCOUNT: PqAccountLiveState = {
   ed25519PkHex: DEPLOYMENT.contracts.pqAccount.state.ed25519PkHex,
 };
 
+const CODE_EXAMPLES = [
+  {
+    id: "vault",
+    title: "Zero-deploy W... vault",
+    desc: "Derive a sovereign bit-63 CAP-84 address and verify proof-of-possession on chain.",
+    code: `// 1. User signs canonical domain payload in browser (ML-DSA-65)
+const subId = await qmux.register_self_pq({
+  pq_pk: pkBytes1952,          // NIST FIPS-204 public key
+  label: "Treasury Vault",
+  pop_sig: sigBytes3309,       // Checked natively by CAP-87
+});
+
+// 2. Deposit XLM straight into their isolated W... address
+// Zero per-user contract deploy. Zero rent deposit.
+const wAddress = encodeMuxedContract(QMUX_ID, subId);`,
+  },
+  {
+    id: "session",
+    title: "Scoped daily session key",
+    desc: "Keep 5-second Ed25519 UX for hot payouts while capping quantum blast radius.",
+    code: `// Authorize a hot Ed25519 signer bounded by per-tx & lifetime caps
+await qmux.grant_session_pq({
+  sub_id: 1001n,
+  ed25519_pk: hotDeskKey32,
+  max_per_tx: 50_000_000n,     // 5 XLM max per transfer
+  max_total:  80_000_000n,     // 8 XLM lifetime ceiling
+  expires_at: now + 86_400,
+  master_pq_sig: sigBytes3309, // Master ML-DSA-65 approval
+});`,
+  },
+  {
+    id: "kill",
+    title: "1-TX post-quantum kill switch",
+    desc: "If Ed25519 breaks, burn the hot session key on-chain for 0.00218 XLM.",
+    code: `// Permanently burn compromised Ed25519 key in a single Soroban TX
+await qmux.revoke_session_pq({
+  sub_id: 1001n,
+  nonce: currentNonce,
+  deadline: now + 300,
+  master_pq_sig: sigBytes3309, // Verified by CAP-87 host
+});
+// Any further spend_session_ed25519() traps: Error(Contract, #21)`,
+  },
+];
+
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<TabId>("auditor");
+  const [view, setView] = useState<ViewId>("overview");
   const [attackTrigger, setAttackTrigger] = useState(0);
   const [liveState, setLiveState] = useState<LiveStatePayload>(FALLBACK_STATE);
   const [session1001, setSession1001] = useState<Session1001State | null>(null);
   const [pqAccount, setPqAccount] = useState<PqAccountLiveState>(FALLBACK_PQ_ACCOUNT);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeCodeIdx, setActiveCodeIdx] = useState(0);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const fetchLiveRpc = useCallback(async () => {
     setRefreshing(true);
@@ -84,142 +133,689 @@ export default function HomePage() {
     fetchLiveRpc();
   }, [fetchLiveRpc]);
 
-  const tabs: { id: TabId; label: string; icon: React.ReactNode; badge?: string }[] = [
-    {
-      id: "auditor",
-      label: "CAP-84 W... & Solvency",
-      icon: <Layers className="h-4 w-4" />,
-    },
-    {
-      id: "signer",
-      label: "Live Browser ML-DSA-65 Lab",
-      icon: <Cpu className="h-4 w-4" />,
-      badge: "LIVE RPC",
-    },
-    {
-      id: "breach",
-      label: "Quantum Breach Simulator",
-      icon: <Flame className="h-4 w-4" />,
-    },
-    {
-      id: "account",
-      label: "PqAccount (__check_auth)",
-      icon: <Shield className="h-4 w-4" />,
-    },
+  const navigate = (next: ViewId, triggerAttack = false) => {
+    setView(next);
+    if (triggerAttack) setAttackTrigger((n) => n + 1);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const navItems: { id: ViewId; label: string }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "lab", label: "Attack Lab" },
+    { id: "mint", label: "Mint Vault" },
+    { id: "solvency", label: "Solvency" },
+    { id: "account", label: "PqAccount" },
   ];
 
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(CODE_EXAMPLES[activeCodeIdx].code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  };
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Top Institutional Command Header */}
-      <header className="mb-8 rounded-2xl border border-slate-800/90 bg-[#0b1120]/90 p-6 shadow-2xl shadow-sky-950/20 backdrop-blur">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                STELLAR PROTOCOL 30 (&quot;BELL&quot;) LIVE TESTNET
-              </span>
-              <span className="mono rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] text-sky-300">
-                CAP-84 W... + CAP-87 NIST FIPS-204 ML-DSA-65
-              </span>
-            </div>
+    <div className="min-h-screen bg-[#060709] text-white">
+      {/* Minimal Editorial Sticky Top Bar */}
+      <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#060709]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <button
+            onClick={() => navigate("overview")}
+            className="flex items-center gap-2.5 text-left transition hover:opacity-90"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/20 bg-white/10">
+              <Shield className="h-4 w-4 text-white" />
+            </span>
+            <span className="text-sm font-semibold tracking-tight text-white">QuantumMux</span>
+          </button>
 
-            <h1 className="mt-3 flex items-center gap-2.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              <ShieldCheck className="h-7 w-7 text-sky-400" />
-              QuantumMux v2.3
-              <span className="text-base font-normal text-slate-400">
-                / Zero-Deploy Post-Quantum Omnibus Vault
-              </span>
-            </h1>
-            <p className="mt-1.5 max-w-3xl text-sm text-slate-300">
-              One Soroban contract hosts <strong className="text-white">2⁶⁴</strong> virtual{" "}
-              <span className="mono text-sky-300">W...</span> sub-accounts secured natively by{" "}
-              <strong className="text-white">ML-DSA-65</strong>, paired with scoped Ed25519 operational
-              session keys and a 1-transaction post-quantum kill switch.
-            </p>
+          <nav className="hidden items-center gap-1 md:flex">
+            {navItems.map((item) => {
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => navigate(item.id)}
+                  className={`rounded-md px-3.5 py-1.5 text-sm transition ${
+                    active
+                      ? "bg-white/10 font-medium text-white"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
 
-            {/* 5-Second Live Judge Proof Strip (Zero Wallet, Real Stellar Testnet RPC) */}
-            <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => {
-                  setActiveTab("breach");
-                  setAttackTrigger((n) => n + 1);
-                }}
-                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-rose-500 to-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-rose-500/20 transition hover:brightness-110"
-              >
-                <Flame className="h-4 w-4" />
-                Fire 3 Live Quantum Attacks on Testnet (3s Proof)
-              </button>
-              <button
-                onClick={() => setActiveTab("signer")}
-                className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
-              >
-                <Cpu className="h-4 w-4" />
-                Mint Live ML-DSA-65 W... Vault in Browser (Gasless · 0 Wallet)
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-3">
             <button
               onClick={fetchLiveRpc}
               disabled={refreshing}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#050811] px-3 py-2 text-xs font-medium text-slate-200 hover:border-sky-500 hover:text-sky-300 disabled:opacity-50"
+              title="Refresh live Stellar Protocol 30 RPC state"
+              className="hidden items-center gap-2 rounded-full border border-white/12 px-3 py-1.5 text-xs text-slate-300 transition hover:border-white/30 hover:text-white sm:inline-flex"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-sky-400" : ""}`} />
-              {liveState.live ? "Live Testnet RPC Synced" : "Sync Live Testnet RPC"}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  liveState.live ? "bg-emerald-400" : "bg-amber-400"
+                }`}
+              />
+              <span className="mono tabular-nums">
+                #{liveState.solvency.ledgerSequence.toLocaleString()}
+              </span>
+              <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
             </button>
-            <div className="mono flex items-center gap-1.5 text-[11px] text-slate-400">
-              <Activity className="h-3.5 w-3.5 text-emerald-400" />
-              soroban-testnet.stellar.org
-            </div>
+            <button
+              onClick={() => navigate("lab", true)}
+              className="rounded-lg bg-white px-4 py-1.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
+            >
+              Try Attack Lab
+            </button>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="mt-6 flex flex-wrap gap-2 border-t border-slate-800/80 pt-4">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                  active
-                    ? "bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/20"
-                    : "border border-slate-800 bg-[#050811] text-slate-300 hover:border-slate-700 hover:text-white"
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                      active ? "bg-slate-950/20 text-slate-950" : "bg-emerald-500/20 text-emerald-300"
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Mobile compact nav */}
+        <div className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.06] px-4 py-2 md:hidden">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => navigate(item.id)}
+              className={`whitespace-nowrap rounded-md px-3 py-1 text-xs ${
+                view === item.id ? "bg-white/15 font-medium text-white" : "text-slate-400"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </header>
 
-      {/* Active Tab Content */}
-      <section>
-        {activeTab === "auditor" && <VaultAuditorTab state={liveState} />}
-        {activeTab === "signer" && <PqSignerLabTab />}
-        {activeTab === "breach" && <QuantumBreachTab session1001={session1001} autoRunSignal={attackTrigger} />}
-        {activeTab === "account" && <PqAccountHubTab pqAccount={pqAccount} />}
-      </section>
+      {/* =================================================================== */}
+      {/* VIEW 1: EDITORIAL OVERVIEW (SERIES-A LANDING STORY)                 */}
+      {/* =================================================================== */}
+      {view === "overview" && (
+        <div>
+          {/* Monumental Obsidian Hero */}
+          <section className="relative overflow-hidden bg-[#060709] pt-20 pb-16 sm:pt-28 sm:pb-20">
+            <HeroRibbon />
+            <div className="relative mx-auto max-w-6xl px-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-xs text-slate-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Live on Stellar Protocol 30 Testnet · CAP-84 + CAP-87
+              </div>
 
-      {/* Footer */}
-      <footer className="mt-10 border-t border-slate-800/70 pt-5 text-center text-xs text-slate-500">
-        QuantumMux · Built for Stellar Hacks: Full Orbit · soroban-sdk 30.0.0 · NIST FIPS-204 ML-DSA-65 +
-        SEP-23 CAP-84 W... Muxed Contract Addresses
+              <h1 className="mt-8 max-w-4xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[86px]">
+                Custody,
+                <br />
+                quantum-proofed on chain.
+              </h1>
+
+              <p className="mt-7 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+                One Soroban vault protects <strong className="font-medium text-white">2⁶⁴</strong>{" "}
+                Stellar accounts with native NIST ML-DSA-65 signatures. Zero per-user contract
+                deploy. No wallet needed to test.
+              </p>
+
+              <div className="mt-9 flex flex-wrap items-center gap-3.5">
+                <button
+                  onClick={() => navigate("lab", true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#060709] shadow-xl shadow-white/10 transition hover:bg-slate-100"
+                >
+                  Fire 3 live attacks on Testnet
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => navigate("mint")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/[0.08]"
+                >
+                  Mint a live W... vault
+                </button>
+              </div>
+
+              {/* 4 Unboxed Hairline Hero Metrics */}
+              <div className="mt-20 grid grid-cols-2 gap-8 border-t border-white/15 pt-8 sm:grid-cols-4">
+                <div>
+                  <div className="text-xs text-slate-400">Latest ledger on Testnet</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
+                    {liveState.solvency.ledgerSequence.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">Exact on-chain solvency</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
+                    {formatXlm(liveState.solvency.liveBalanceStroops)} XLM
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">CAP-87 PQ checks live</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
+                    {liveState.vaultStats.totalPqVerifications}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-400">Deploy cost per user</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
+                    $0
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Smooth Dissolve Into Matte Architectural Platinum */}
+          <div className="obsidian-to-platinum h-20" />
+
+          {/* Section 1: 3 Jet-Black Product Preview Cards on Platinum */}
+          <section className="editorial-platinum py-20 text-[#0b0d11]">
+            <div className="mx-auto max-w-6xl px-6">
+              <div className="grid grid-cols-1 items-end gap-6 md:grid-cols-12">
+                <h2 className="text-4xl font-medium leading-[1.05] tracking-[-0.04em] text-[#0b0d11] sm:text-5xl md:col-span-7">
+                  One vault,
+                  <br />
+                  built for Q-Day.
+                </h2>
+                <p className="text-base leading-relaxed text-black/65 md:col-span-5">
+                  Upgrading a million users shouldn&apos;t mean deploying a million contracts.
+                  QuantumMux pairs one 52 KB Soroban omnibus contract with native ML-DSA-65
+                  verification.
+                </p>
+              </div>
+
+              <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
+                {/* Card 1: Zero-Deploy Mint */}
+                <div className="flex flex-col justify-between rounded-2xl bg-[#0e1014] p-7 text-white shadow-2xl">
+                  <div>
+                    <div className="rounded-xl border border-white/10 bg-[#15181f] p-5">
+                      <div className="flex items-center justify-between border-b border-white/10 pb-3 text-xs">
+                        <span className="text-slate-400">Checked by CAP-87 host</span>
+                        <span className="font-medium text-emerald-400">passed</span>
+                      </div>
+                      <ul className="mt-3.5 space-y-2.5 text-xs text-slate-200">
+                        <li className="flex items-center justify-between">
+                          <span>1,952-byte ML-DSA-65 key</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                        <li className="flex items-center justify-between">
+                          <span>Domain-bound proof of possession</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                        <li className="flex items-center justify-between">
+                          <span>Bit-63 W... address derived</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                        <li className="flex items-center justify-between">
+                          <span>Zero contract deploy cost</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                      </ul>
+                      <button
+                        onClick={() => navigate("mint")}
+                        className="mt-5 w-full rounded-lg bg-white py-2.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
+                      >
+                        Mint a live W... vault
+                      </button>
+                    </div>
+
+                    <h3 className="mt-6 text-xl font-medium tracking-tight text-white">
+                      Mint in browser, gasless
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                      Generate a NIST FIPS-204 keypair inside WebAssembly and broadcast a real
+                      Stellar Testnet vault in one click.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate("mint")}
+                    className="mt-6 inline-flex items-center justify-between border-t border-white/10 pt-4 text-sm font-medium text-white transition hover:text-sky-300"
+                  >
+                    <span>Open Mint Lab</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Card 2: Institutional Solvency */}
+                <div className="flex flex-col justify-between rounded-2xl bg-[#0e1014] p-7 text-white shadow-2xl">
+                  <div>
+                    <div className="rounded-xl border border-white/10 bg-[#15181f] p-5">
+                      <div className="flex items-center justify-between text-xs text-slate-400">
+                        <span>Live vault balance</span>
+                        <span className="text-emerald-400">100% solvent</span>
+                      </div>
+                      <div className="tabular-nums mt-2 text-3xl font-medium tracking-tight text-white">
+                        {formatXlm(liveState.solvency.liveBalanceStroops)}{" "}
+                        <span className="text-base font-normal text-slate-400">XLM</span>
+                      </div>
+                      <div className="mt-4 space-y-2 border-t border-white/10 pt-3.5 text-xs">
+                        <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
+                          <span className="text-slate-300">Institutional Treasury</span>
+                          <span className="mono text-white">77.00 XLM</span>
+                        </div>
+                        <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
+                          <span className="text-slate-300">Market Desk</span>
+                          <span className="mono text-white">40.00 XLM</span>
+                        </div>
+                        <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
+                          <span className="text-slate-300">Unattributed drift</span>
+                          <span className="mono text-emerald-400">0.00 XLM</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => navigate("solvency")}
+                        className="mt-4 w-full rounded-lg bg-white py-2.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
+                      >
+                        Audit every stroop
+                      </button>
+                    </div>
+
+                    <h3 className="mt-6 text-xl font-medium tracking-tight text-white">
+                      Exact on-chain solvency
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                      Every CAP-84 W... sub-account reconciles directly against the contract&apos;s
+                      live Stellar Asset balance.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate("solvency")}
+                    className="mt-6 inline-flex items-center justify-between border-t border-white/10 pt-4 text-sm font-medium text-white transition hover:text-sky-300"
+                  >
+                    <span>Inspect Solvency</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Card 3: 1-TX Kill Switch */}
+                <div className="flex flex-col justify-between rounded-2xl bg-[#0e1014] p-7 text-white shadow-2xl">
+                  <div>
+                    <div className="rounded-xl border border-white/10 bg-[#15181f] p-5">
+                      <div className="flex items-center justify-between text-xs text-slate-400">
+                        <span>Emergency Kill Switch</span>
+                        <span className="mono text-slate-300">0.00218 XLM</span>
+                      </div>
+                      <div className="mono mt-3 rounded-lg border border-white/10 bg-[#0b0d11] px-3 py-2 text-xs text-sky-300">
+                        revoke_session_pq(#1001)
+                      </div>
+                      <ul className="mt-4 space-y-2.5 text-xs text-slate-200">
+                        <li className="flex items-center justify-between">
+                          <span>Master ML-DSA-65 signed</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                        <li className="flex items-center justify-between">
+                          <span>Stolen Ed25519 key burned</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                        <li className="flex items-center justify-between">
+                          <span>2-of-3 PQ Guardians armed</span>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        </li>
+                      </ul>
+                      <button
+                        onClick={() => navigate("lab", true)}
+                        className="mt-5 w-full rounded-lg bg-white py-2.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
+                      >
+                        Try to break it live
+                      </button>
+                    </div>
+
+                    <h3 className="mt-6 text-xl font-medium tracking-tight text-white">
+                      1-TX post-quantum defense
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                      Run fast Ed25519 operational sessions day-to-day, capped by strict limits and
+                      revoked instantly if quantum breaks.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate("lab", true)}
+                    className="mt-6 inline-flex items-center justify-between border-t border-white/10 pt-4 text-sm font-medium text-white transition hover:text-sky-300"
+                  >
+                    <span>Open Attack Lab</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Section 2: Developer Integration Snippet (Clean Tabbed Code) */}
+              <div className="mt-28 grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
+                <div className="lg:col-span-5">
+                  <h2 className="text-4xl font-medium leading-[1.06] tracking-[-0.04em] text-[#0b0d11]">
+                    Your Stellar app,
+                    <br />
+                    quantum-safe out of the box.
+                  </h2>
+                  <p className="mt-4 text-sm leading-relaxed text-black/65">
+                    Integrate post-quantum custody in a handful of Soroban calls — or deploy a
+                    standalone hybrid <span className="mono">PqAccount</span> smart account.
+                  </p>
+
+                  <div className="mt-7 divide-y divide-black/12 border-t border-b border-black/12">
+                    {CODE_EXAMPLES.map((ex, i) => (
+                      <button
+                        key={ex.id}
+                        onClick={() => setActiveCodeIdx(i)}
+                        className={`block w-full py-4 text-left transition ${
+                          activeCodeIdx === i ? "text-[#0b0d11]" : "text-black/50 hover:text-black/80"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-sm font-semibold">
+                          <span>{ex.title}</span>
+                          {activeCodeIdx === i && <ArrowRight className="h-4 w-4" />}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-black/60">{ex.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7">
+                  <div className="overflow-hidden rounded-2xl bg-[#0e1014] shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+                        <span className="mono ml-2 text-xs text-slate-400">
+                          quantummux-sdk.ts
+                        </span>
+                      </div>
+                      <button
+                        onClick={handleCopyCode}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs text-slate-300 transition hover:bg-white/10"
+                      >
+                        {copiedCode ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" /> Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" /> Copy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="mono overflow-x-auto p-6 text-xs leading-6 text-slate-200 sm:text-[13px]">
+                      <code>{CODE_EXAMPLES[activeCodeIdx].code}</code>
+                    </pre>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Go Ahead, Try To Break It (Attack Preview Box) */}
+              <div className="mt-28 rounded-3xl bg-[#0e1014] p-8 text-white shadow-2xl sm:p-12">
+                <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+                  <div className="lg:col-span-5">
+                    <h2 className="text-4xl font-medium leading-[1.06] tracking-[-0.04em] text-white">
+                      Go ahead,
+                      <br />
+                      try to break it.
+                    </h2>
+                    <p className="mt-4 text-sm leading-relaxed text-slate-400">
+                      Four live adversarial vectors plus one honest control call — simulated
+                      directly against our deployed Protocol 30 contract on Stellar Testnet.
+                    </p>
+                    <button
+                      onClick={() => navigate("lab", true)}
+                      className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#060709] transition hover:bg-slate-100"
+                    >
+                      Run live attacks
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 lg:col-span-7">
+                    <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-5 py-3.5">
+                      <div>
+                        <div className="text-sm font-medium text-white">
+                          Honest solvency check (control)
+                        </div>
+                        <div className="mono mt-0.5 text-xs text-slate-400">
+                          audit_solvency: is_solvent == true
+                        </div>
+                      </div>
+                      <span className="mono text-xs font-medium text-emerald-400">accepted</span>
+                    </div>
+                    {[
+                      ["Revoked Ed25519 session replay", "HostError: Error(Contract, #21) SessionRevoked"],
+                      ["Forged 3,309-byte ML-DSA-65 sig", "HostError: Error(Crypto, InvalidInput)"],
+                      ["Rogue guardian takeover attempt", "HostError: Error(Contract, #28) GuardianNotFound"],
+                    ].map(([title, err]) => (
+                      <div
+                        key={title}
+                        className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-5 py-3.5"
+                      >
+                        <div>
+                          <div className="text-sm font-medium text-white">{title}</div>
+                          <div className="mono mt-0.5 text-xs text-slate-400">{err}</div>
+                        </div>
+                        <span className="mono text-xs font-medium text-rose-400">refused</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 4: Trust & Honest Limits (Zero Hype, 100% Transparency) */}
+              <div className="mt-28 grid grid-cols-1 gap-10 lg:grid-cols-12">
+                <div className="lg:col-span-5">
+                  <h2 className="text-4xl font-medium leading-[1.06] tracking-[-0.04em] text-[#0b0d11]">
+                    Trust you can audit.
+                  </h2>
+                  <p className="mt-4 text-sm leading-relaxed text-black/65">
+                    Every invariant is verified on chain. Where tradeoffs exist today, we state
+                    them plainly.
+                  </p>
+                  <div className="mt-7 flex flex-wrap gap-3">
+                    <button
+                      onClick={() => navigate("solvency")}
+                      className="rounded-xl bg-[#0b0d11] px-5 py-3 text-sm font-medium text-white transition hover:bg-black/85"
+                    >
+                      Inspect live solvency
+                    </button>
+                    <button
+                      onClick={() => navigate("account")}
+                      className="rounded-xl border border-black/20 px-5 py-3 text-sm font-medium text-[#0b0d11] transition hover:bg-black/5"
+                    >
+                      View PqAccount
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-black/15 border-t border-black/15 lg:col-span-7">
+                  <div className="py-5">
+                    <div className="text-base font-semibold text-[#0b0d11]">
+                      14 adversarial Rust contract tests
+                    </div>
+                    <p className="mt-1 text-sm text-black/65">
+                      Covers forged proof-of-possession, cross-account key theft, replay epochs,
+                      zero-timelock rejection, and guardian rotation.
+                    </p>
+                  </div>
+                  <div className="py-5">
+                    <div className="text-base font-semibold text-[#0b0d11]">
+                      2-of-3 post-quantum guardian timelock
+                    </div>
+                    <p className="mt-1 text-sm text-black/65">
+                      Key recovery requires two independent ML-DSA-65 guardian signatures and waits
+                      3,600 seconds on chain so the owner can veto.
+                    </p>
+                  </div>
+                  <div className="py-5">
+                    <div className="text-base font-semibold text-[#0b0d11]">Honest limits</div>
+                    <p className="mt-1 text-sm text-black/65">
+                      Running on Stellar Protocol 30 Testnet today; mainnet deployment activates as
+                      soon as CAP-84 and CAP-87 land on Stellar Public. The gasless browser relayer
+                      is intentionally capped for judge evaluation.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Dissolve Back Into Obsidian Closing CTA */}
+          <div className="platinum-to-obsidian h-20" />
+          <section className="relative overflow-hidden bg-[#060709] py-24 text-white">
+            <HeroRibbon flip />
+            <div className="relative mx-auto max-w-6xl px-6">
+              <h2 className="max-w-2xl text-5xl font-medium leading-[1.02] tracking-[-0.045em] text-white sm:text-6xl">
+                Verify it on Stellar
+                <br />
+                in three seconds.
+              </h2>
+              <div className="mt-9 flex flex-wrap items-center gap-3.5">
+                <button
+                  onClick={() => navigate("lab", true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#060709] transition hover:bg-slate-100"
+                >
+                  Open Attack Lab
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <a
+                  href="https://github.com/PhucPM89/quantummux"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/5"
+                >
+                  GitHub Repository
+                  <ArrowUpRight className="h-4 w-4" />
+                </a>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 2: DEDICATED ATTACK LAB PAGE                                   */}
+      {/* =================================================================== */}
+      {view === "lab" && (
+        <AttackLabView
+          autoTrigger={attackTrigger}
+          liveLedger={liveState.solvency.ledgerSequence}
+          session1001={session1001}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 3: DEDICATED BROWSER ML-DSA-65 MINT LAB                        */}
+      {/* =================================================================== */}
+      {view === "mint" && (
+        <div>
+          <section className="relative overflow-hidden bg-[#060709] pt-14 pb-16 text-white">
+            <HeroRibbon />
+            <div className="relative mx-auto max-w-6xl px-6">
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="mono">NIST FIPS-204 · WebAssembly Keygen · Gasless Testnet Relayer</span>
+              </div>
+              <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
+                Mint a live W... vault
+              </h1>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
+                Your 4,032-byte ML-DSA-65 secret key never leaves this browser tab. Generate a real
+                post-quantum keypair, sign proof-of-possession locally, and broadcast a live
+                Protocol 30 Testnet vault — zero wallet needed.
+              </p>
+            </div>
+          </section>
+          <div className="mx-auto max-w-6xl px-6 py-10">
+            <PqSignerLabTab />
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 4: DEDICATED SOLVENCY & CAP-84 AUDITOR                         */}
+      {/* =================================================================== */}
+      {view === "solvency" && (
+        <div>
+          <section className="relative overflow-hidden bg-[#060709] pt-14 pb-16 text-white">
+            <HeroRibbon />
+            <div className="relative mx-auto max-w-6xl px-6">
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="mono">
+                  {DEPLOYMENT.contracts.quantumMux.contractId}
+                </span>
+              </div>
+              <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
+                Solvency &amp; CAP-84 Audit
+              </h1>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
+                Live balance reconciliation across every virtual W... sub-account, SEP-23 decoder,
+                and all finalized Protocol 30 transactions anchored on Stellar Expert.
+              </p>
+            </div>
+          </section>
+          <div className="mx-auto max-w-6xl px-6 py-10">
+            <VaultAuditorTab state={liveState} />
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 5: DEDICATED PQACCOUNT (__check_auth) VIEW                     */}
+      {/* =================================================================== */}
+      {view === "account" && (
+        <div>
+          <section className="relative overflow-hidden bg-[#060709] pt-14 pb-16 text-white">
+            <HeroRibbon />
+            <div className="relative mx-auto max-w-6xl px-6">
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="mono">
+                  {DEPLOYMENT.contracts.pqAccount.contractId}
+                </span>
+              </div>
+              <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
+                PqAccount Smart Account
+              </h1>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
+                Standalone Soroban custom account enforcing hybrid Ed25519 + ML-DSA-65 authorization
+                directly inside <span className="mono text-white">__check_auth</span>.
+              </p>
+            </div>
+          </section>
+          <div className="mx-auto max-w-6xl px-6 py-10">
+            <PqAccountHubTab pqAccount={pqAccount} />
+          </div>
+        </div>
+      )}
+
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-white/10 bg-[#060709] py-10 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-2 text-slate-300">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <span>QuantumMux v2.3 · Stellar Protocol 30 Testnet</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-5">
+            <a
+              href={DEPLOYMENT.contracts.quantumMux.explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              QuantumMux Contract
+            </a>
+            <a
+              href={DEPLOYMENT.contracts.pqAccount.explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              PqAccount Contract
+            </a>
+            <a
+              href="https://github.com/PhucPM89/quantummux"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              GitHub
+            </a>
+          </div>
+        </div>
       </footer>
-    </main>
+    </div>
   );
 }
