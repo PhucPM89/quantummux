@@ -87,6 +87,28 @@ const DEFAULT_ROWS: AttackProbeResult[] = [
     latestLedger: DEPLOYMENT.liveSolvencyAudit.ledger_sequence,
     rpcError: "rejected: HostError: Error(Contract, #2) SubAccountNotFound",
   },
+  {
+    title: "Forged NUMS Proof-of-Shor Q-Day Attack",
+    summary:
+      "Attacker submits a forged Ed25519 signature trying to claim the 10 XLM NUMS canary bounty and freeze all sessions globally.",
+    method: "prove_ed25519_broken",
+    expectedCode: "HostError: Crypto InvalidInput",
+    blocked: true,
+    latencyMs: 0,
+    latestLedger: DEPLOYMENT.liveSolvencyAudit.ledger_sequence,
+    rpcError: "rejected: HostError: Error(Crypto, InvalidInput) NUMS Canary Intact",
+  },
+  {
+    title: "Double-Claim Replay on 1,024-Leaf Merkle Leaf #0",
+    summary:
+      "Attacker replays a valid 320-byte SHA-256 Merkle proof on already-claimed Leaf #0 trying to drain payroll escrow twice.",
+    method: "claim_pq_merkle_leaf",
+    expectedCode: "Error(Contract, #38) MerkleLeafAlreadyClaimed",
+    blocked: true,
+    latencyMs: 0,
+    latestLedger: DEPLOYMENT.liveSolvencyAudit.ledger_sequence,
+    rpcError: "rejected: HostError: Error(Contract, #38) MerkleLeafAlreadyClaimed",
+  },
 ];
 
 const BREACH_STAGES = [
@@ -162,38 +184,37 @@ export function AttackLabView({
   }, [autoTrigger]);
 
   const rows: AttackProbeResult[] = suite ? [suite.control, ...suite.results] : DEFAULT_ROWS;
-  const blockedAttacks = suite ? suite.results.filter((r) => r.blocked).length : 4;
-  const totalAttacks = suite ? suite.results.length : 4;
+  const blockedAttacks = suite ? suite.results.filter((r) => r.blocked).length : 6;
+  const totalAttacks = suite ? suite.results.length : 6;
   const displayLedger = suite?.results?.[0]?.latestLedger ?? liveLedger;
   const stage = BREACH_STAGES[activeStage];
 
   return (
-    <div>
+    <div className="bg-[#060709] text-white">
       {/* Dark Obsidian Editorial Header */}
-      <section className="relative overflow-hidden bg-[#060709] pt-16 pb-24 text-white">
+      <section className="relative overflow-hidden bg-[#060709] pt-14 pb-12 text-white">
         <HeroRibbon />
         <div className="relative mx-auto max-w-6xl px-6">
           <div className="inline-flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
             <span className="mono">
               stellar-testnet · {DEPLOYMENT.contracts.quantumMux.contractId.slice(0, 8)}…
               {DEPLOYMENT.contracts.quantumMux.contractId.slice(-6)}
             </span>
           </div>
-          <h1 className="mt-5 text-6xl font-medium tracking-[-0.045em] text-white sm:text-7xl">
+          <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
             Attack Lab
           </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-300">
-            Every known way to break a post-quantum omnibus vault, each aimed at one Soroban rule. Press{" "}
-            <strong className="font-medium text-white">Run live suite</strong> and Stellar Protocol 30
-            simulates all five calls against the deployed contract right now — no wallet required.
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            Six live adversarial vectors plus one honest solvency control — simulated directly against
+            our deployed Protocol 30 contract on Stellar Testnet right now, zero wallet required.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center gap-3">
             <button
               disabled={running}
               onClick={runLiveSuite}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-medium text-[#060709] shadow-lg transition hover:bg-slate-100 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#060709] shadow-lg transition hover:bg-slate-100 disabled:opacity-60"
             >
               {running ? (
                 <>
@@ -203,7 +224,7 @@ export function AttackLabView({
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  Run all 5 live checks on Testnet
+                  Run all 7 live checks on Testnet
                 </>
               )}
             </button>
@@ -220,32 +241,29 @@ export function AttackLabView({
         </div>
       </section>
 
-      {/* Smooth Dissolve Into Architectural Platinum Ledger */}
-      <div className="obsidian-to-platinum h-16" />
-
-      <section className="editorial-platinum pb-24 pt-6 text-[#0b0d11]">
+      <section className="bg-[#060709] pb-24 pt-4 text-white">
         <div className="mx-auto max-w-6xl px-6">
-          {/* Giant Unboxed Editorial Counters (Totient-inspired restraint) */}
-          <div className="grid grid-cols-1 gap-10 border-b border-black/15 pb-12 sm:grid-cols-3">
-            <div>
-              <div className="tabular-nums text-6xl font-medium tracking-[-0.04em] text-[#115e38] sm:text-7xl">
+          {/* Crisp Obsidian Stat Row */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/15 p-6">
+              <div className="tabular-nums text-5xl font-medium tracking-[-0.04em] text-emerald-400">
                 {blockedAttacks} / {totalAttacks}
               </div>
-              <p className="mt-2 text-sm text-black/65">
+              <p className="mt-2 text-xs text-slate-300">
                 hostile attacks refused on chain for the exact expected reason
               </p>
             </div>
-            <div>
-              <div className="tabular-nums text-6xl font-medium tracking-[-0.04em] text-[#0b0d11] sm:text-7xl">
+            <div className="rounded-2xl border border-zinc-800 bg-[#0b0d12] p-6">
+              <div className="tabular-nums text-5xl font-medium tracking-[-0.04em] text-white">
                 0
               </div>
-              <p className="mt-2 text-sm text-black/65">forgeries accepted, ever</p>
+              <p className="mt-2 text-xs text-slate-400">forgeries accepted, ever</p>
             </div>
-            <div>
-              <div className="tabular-nums text-6xl font-medium tracking-[-0.04em] text-[#0b0d11] sm:text-7xl">
+            <div className="rounded-2xl border border-zinc-800 bg-[#0b0d12] p-6">
+              <div className="tabular-nums text-4xl font-medium tracking-[-0.04em] text-sky-400 sm:text-5xl">
                 #{displayLedger.toLocaleString("en-US")}
               </div>
-              <p className="mt-2 text-sm text-black/65">
+              <p className="mt-2 text-xs text-slate-400">
                 {runsCount > 0
                   ? `verified live just now (${runsCount} session ${runsCount === 1 ? "run" : "runs"})`
                   : "live Stellar Protocol 30 ledger ready"}
@@ -254,44 +272,44 @@ export function AttackLabView({
           </div>
 
           {error && (
-            <div className="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-900">
+            <div className="mt-6 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
               {error}
             </div>
           )}
 
-          {/* Crisp Hairline Ledger Table */}
-          <div className="mt-10">
-            <div className="grid grid-cols-12 border-b border-black/15 pb-3 text-xs font-medium uppercase tracking-wider text-black/50">
+          {/* Crisp Hairline Obsidian Ledger Table */}
+          <div className="mt-8 overflow-hidden rounded-2xl border border-zinc-800 bg-[#0b0d12]">
+            <div className="hidden grid-cols-12 border-b border-zinc-800 bg-white/[0.02] px-6 py-3.5 text-xs font-medium uppercase tracking-wider text-zinc-400 md:grid">
               <div className="col-span-1">#</div>
               <div className="col-span-5">Check / Attack</div>
               <div className="col-span-4">Chain&apos;s answer</div>
               <div className="col-span-2 text-right">Action</div>
             </div>
 
-            <div className="divide-y divide-black/10">
+            <div className="divide-y divide-zinc-800/80">
               {rows.map((row, idx) => {
                 const isCtrl = Boolean(row.isControl);
                 const statusColor = isCtrl
-                  ? "text-[#115e38]"
+                  ? "text-emerald-400"
                   : row.blocked
-                    ? "text-[#9f1239]"
-                    : "text-amber-700";
+                    ? "text-rose-400"
+                    : "text-amber-400";
                 return (
                   <div
                     key={row.title}
-                    className="grid grid-cols-1 items-center gap-4 py-6 md:grid-cols-12"
+                    className="grid grid-cols-1 items-center gap-4 px-6 py-5 md:grid-cols-12"
                   >
-                    <div className="mono text-sm text-black/45 md:col-span-1">{idx}</div>
+                    <div className="mono text-sm text-zinc-500 md:col-span-1">{idx}</div>
                     <div className="md:col-span-5">
-                      <div className="flex items-center gap-2 font-medium text-[#0b0d11]">
+                      <div className="flex items-center gap-2 font-medium text-white">
                         {isCtrl ? (
-                          <ShieldCheck className="h-4 w-4 text-[#115e38]" />
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
                         ) : (
-                          <ShieldAlert className="h-4 w-4 text-black/60" />
+                          <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
                         )}
-                        {row.title}
+                        <span>{row.title}</span>
                       </div>
-                      <p className="mt-1 text-sm leading-relaxed text-black/60">{row.summary}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-zinc-400">{row.summary}</p>
                     </div>
                     <div className="md:col-span-4">
                       <div className={`mono break-words text-xs font-medium ${statusColor}`}>
@@ -299,8 +317,8 @@ export function AttackLabView({
                           ? `${row.rpcError.slice(0, 120)}…`
                           : row.rpcError}
                       </div>
-                      <div className="mt-1 text-xs text-black/45">
-                        <span className="mono">{row.method}()</span>
+                      <div className="mt-1 text-xs text-zinc-500">
+                        <span className="mono text-zinc-400">{row.method}()</span>
                         {row.latencyMs > 0
                           ? ` · ${row.latencyMs}ms · ledger #${row.latestLedger.toLocaleString("en-US")}`
                           : ` · verified on ledger #${row.latestLedger.toLocaleString("en-US")}`}
@@ -310,7 +328,7 @@ export function AttackLabView({
                       <button
                         disabled={running}
                         onClick={runLiveSuite}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b0d11] px-4 py-2 text-xs font-medium text-white transition hover:bg-black/80 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-white/5 px-4 py-2 text-xs font-medium text-white transition hover:border-white/40 hover:bg-white/10 disabled:opacity-50"
                       >
                         {running ? "Running…" : "Run"}
                       </button>

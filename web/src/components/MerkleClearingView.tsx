@@ -37,7 +37,7 @@ interface ClaimResult {
 }
 
 export default function MerkleClearingView() {
-  const [leafIndex, setLeafIndex] = useState(1);
+  const [leafIndex, setLeafIndex] = useState(3);
   const [state, setState] = useState<MerkleLeafState | null>(null);
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -57,7 +57,7 @@ export default function MerkleClearingView() {
   }
 
   useEffect(() => {
-    inspectLeaf(1);
+    inspectLeaf(3);
   }, []);
 
   async function submitClaim() {
@@ -154,11 +154,11 @@ export default function MerkleClearingView() {
               </div>
               <div className="text-xs text-zinc-400 mt-1">
                 Pick Leaf <code className="text-zinc-200">#0</code> to test live <code className="text-rose-300">Error(Contract, #38)</code>{" "}
-                double-claim bitmap defense, or pick any unclaimed leaf (<code className="text-emerald-300">#1–#1023</code>) to claim live on Stellar Protocol 30!
+                double-claim bitmap defense, or pick any unclaimed leaf (<code className="text-emerald-300">#3–#1023</code>) to claim live on Stellar Protocol 30!
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              {[0, 1, 42, 512, 1023].map((preset) => (
+            <div className="flex flex-wrap items-center gap-2">
+              {[0, 3, 42, 512, 1023].map((preset) => (
                 <button
                   key={preset}
                   type="button"

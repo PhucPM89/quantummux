@@ -143,12 +143,12 @@ export default function HomePage() {
   };
 
   const navItems: { id: ViewId; label: string }[] = [
-    { id: "overview", label: "Honeypot & Overview" },
+    { id: "overview", label: "Overview" },
     { id: "xray", label: "Mainnet X-Ray" },
     { id: "merkle", label: "1,024× Merkle" },
     { id: "lab", label: "Attack Lab" },
     { id: "mint", label: "Mint Vault" },
-    { id: "solvency", label: "Solvency & PqAccount" },
+    { id: "solvency", label: "Solvency" },
   ];
 
   const handleCopyCode = () => {
@@ -160,29 +160,32 @@ export default function HomePage() {
   return (
     <div className="min-h-screen overflow-x-clip bg-[#060709] text-white">
       {/* Minimal Editorial Sticky Top Bar */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#060709]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+      <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#060709]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-6">
           <button
             onClick={() => navigate("overview")}
-            className="flex items-center gap-2.5 text-left transition hover:opacity-90"
+            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-left transition hover:opacity-90"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/20 bg-white/10">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10">
               <Shield className="h-4 w-4 text-white" />
             </span>
             <span className="text-sm font-semibold tracking-tight text-white">QuantumMux</span>
+            <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 xl:inline-block">
+              v3.0
+            </span>
           </button>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className="hidden items-center gap-1 lg:flex">
             {navItems.map((item) => {
               const active = view === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => navigate(item.id)}
-                  className={`rounded-md px-3.5 py-1.5 text-sm transition ${
+                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] transition ${
                     active
-                      ? "bg-white/10 font-medium text-white"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-white/12 font-medium text-white"
+                      : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
                   {item.label}
@@ -191,34 +194,34 @@ export default function HomePage() {
             })}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2.5">
             <button
               onClick={fetchLiveRpc}
               disabled={refreshing}
               title="Refresh live Stellar Protocol 30 RPC state"
-              className="hidden items-center gap-2 rounded-full border border-white/12 px-3 py-1.5 text-xs text-slate-300 transition hover:border-white/30 hover:text-white sm:inline-flex"
+              className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-white/12 px-3 py-1.5 text-xs text-slate-300 transition hover:border-white/30 hover:text-white sm:inline-flex"
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                   liveState.live ? "bg-emerald-400" : "bg-amber-400"
                 }`}
               />
               <span className="mono tabular-nums">
                 #{liveState.solvency.ledgerSequence.toLocaleString("en-US")}
               </span>
-              <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3 w-3 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
             </button>
             <button
               onClick={() => navigate("lab", true)}
-              className="rounded-lg bg-white px-4 py-1.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
+              className="whitespace-nowrap rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-[#060709] transition hover:bg-slate-100"
             >
-              Try Attack Lab
+              Run Attacks
             </button>
           </div>
         </div>
 
-        {/* Mobile compact nav */}
-        <div className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.06] px-4 py-2 md:hidden">
+        {/* Mobile & Tablet compact nav */}
+        <div className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.06] px-4 py-2 lg:hidden">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -243,8 +246,8 @@ export default function HomePage() {
             <HeroRibbon />
             <div className="relative mx-auto max-w-6xl px-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 py-1 text-xs text-rose-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-                QuantumMux v3.0 · Live Published-Key Honeypot + Zero-Oracle Proof-of-Shor + 1,024× PQ Clearing
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 animate-pulse" />
+                <span>QuantumMux v3.0 · Live Published-Key Honeypot + Zero-Oracle Proof-of-Shor + 1,024× PQ Clearing</span>
               </div>
 
               <h1 className="mt-8 max-w-5xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[74px]">
@@ -307,9 +310,9 @@ export default function HomePage() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Live Testnet TXs / Rust tests</div>
+                  <div className="text-xs text-slate-400">Rust Security Tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    {DEPLOYMENT.transactions.length} / 19 PASS
+                    19 / 19 <span className="text-sm text-emerald-400">PASS</span>
                   </div>
                 </div>
               </div>
@@ -337,8 +340,8 @@ export default function HomePage() {
                 </h2>
                 <p className="text-base leading-relaxed text-black/65 md:col-span-5">
                   Upgrading a million users shouldn&apos;t mean deploying a million contracts.
-                  QuantumMux pairs one 52 KB Soroban omnibus contract with native ML-DSA-65
-                  verification.
+                  QuantumMux v3.0 pairs one 69.6 KB Soroban omnibus contract with native ML-DSA-65
+                  verification, NUMS Q-Day protection, and 1,024× Merkle clearing.
                 </p>
               </div>
 
@@ -409,15 +412,21 @@ export default function HomePage() {
                       <div className="mt-4 space-y-2 border-t border-white/10 pt-3.5 text-xs">
                         <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
                           <span className="text-slate-300">Institutional Treasury</span>
-                          <span className="mono text-white">77.00 XLM</span>
+                          <span className="mono text-white">
+                            {formatXlm(liveState.subAccounts[0]?.xlmBalanceStroops ?? "627600000")} XLM
+                          </span>
                         </div>
                         <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
-                          <span className="text-slate-300">Market Desk</span>
-                          <span className="mono text-white">40.00 XLM</span>
+                          <span className="text-slate-300">Published-Key Honeypot</span>
+                          <span className="mono text-white">
+                            {formatXlm(liveState.subAccounts[2]?.xlmBalanceStroops ?? "250000000")} XLM
+                          </span>
                         </div>
                         <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
                           <span className="text-slate-300">Unattributed drift</span>
-                          <span className="mono text-emerald-400">0.00 XLM</span>
+                          <span className="mono text-emerald-400">
+                            {formatXlm(liveState.solvency.unattributedStroops)} XLM
+                          </span>
                         </div>
                       </div>
                       <button
@@ -571,7 +580,7 @@ export default function HomePage() {
                       try to break it.
                     </h2>
                     <p className="mt-4 text-sm leading-relaxed text-slate-400">
-                      Four live adversarial vectors plus one honest control call — simulated
+                      Six live adversarial vectors plus one honest control call — simulated
                       directly against our deployed Protocol 30 contract on Stellar Testnet.
                     </p>
                     <button
@@ -638,14 +647,14 @@ export default function HomePage() {
                       <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-slate-400">
                         <th className="pb-3.5 font-medium">10,000 Institutional / Retail Users</th>
                         <th className="pb-3.5 font-medium">Per-User PQ Smart Accounts</th>
-                        <th className="pb-3.5 font-medium text-emerald-400">QuantumMux v2.3 Omnibus</th>
+                        <th className="pb-3.5 font-medium text-emerald-400">QuantumMux v3.0 Omnibus</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/10 text-xs sm:text-sm">
                       <tr>
                         <td className="py-3.5 text-slate-300">Soroban contract deployments</td>
                         <td className="mono py-3.5 text-rose-300">10,000 deployments</td>
-                        <td className="mono py-3.5 font-semibold text-emerald-300">1 deployment (52.4 KB)</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">1 deployment (69.6 KB)</td>
                       </tr>
                       <tr>
                         <td className="py-3.5 text-slate-300">Per-user onboarding deploy cost</td>
@@ -655,7 +664,7 @@ export default function HomePage() {
                       <tr>
                         <td className="py-3.5 text-slate-300">ML-DSA-65 signature size per payout</td>
                         <td className="mono py-3.5 text-slate-300">3,309 bytes / transfer</td>
-                        <td className="mono py-3.5 font-semibold text-emerald-300">~206 bytes / leg (16× batch clearing)</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">3.23 bytes / leg (1,024× Merkle clearing)</td>
                       </tr>
                       <tr>
                         <td className="py-3.5 text-slate-300">Compromised operational key blast radius</td>
@@ -701,11 +710,11 @@ export default function HomePage() {
                 <div className="divide-y divide-black/15 border-t border-black/15 lg:col-span-7">
                   <div className="py-5">
                     <div className="text-base font-semibold text-[#0b0d11]">
-                      14 adversarial Rust contract tests
+                      19 adversarial Rust contract tests
                     </div>
                     <p className="mt-1 text-sm text-black/65">
-                      Covers forged proof-of-possession, cross-account key theft, replay epochs,
-                      zero-timelock rejection, and guardian rotation.
+                      Covers NUMS Proof-of-Shor Q-Day breaker, active breach honeypot traps,
+                      1,024× Merkle bitmap double-claim defense, forged PoP, replay epochs, and guardian rotation.
                     </p>
                   </div>
                   <div className="py-5">
@@ -720,10 +729,9 @@ export default function HomePage() {
                   <div className="py-5">
                     <div className="text-base font-semibold text-[#0b0d11]">Honest limits</div>
                     <p className="mt-1 text-sm text-black/65">
-                      Deployed on Stellar Protocol 30 Testnet so anyone can fire live attacks and
-                      mint W... sub-accounts with zero Mainnet XLM cost; the identical 52 KB WASM
-                      deploys unchanged to Stellar Mainnet Protocol 30. The gasless browser relayer
-                      is intentionally capped for judge evaluation.
+                      Mainnet Day-0 X-Ray &amp; SVG Badges query live Stellar Mainnet today; QuantumMux v3.0
+                      runs on Stellar Protocol 30 Testnet so judges can fire live honeypot attacks, claim Merkle leaves,
+                      and mint W... vaults with zero Mainnet XLM cost. The identical 69.6 KB WASM deploys unchanged to Mainnet.
                     </p>
                   </div>
                 </div>
@@ -797,13 +805,11 @@ export default function HomePage() {
               </p>
             </div>
           </section>
-          <div className="obsidian-to-platinum h-16" />
-          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
+          <section className="bg-[#060709] pb-20 pt-2 text-white">
             <div className="mx-auto max-w-6xl px-6">
               <PqSignerLabTab />
             </div>
           </section>
-          <div className="platinum-to-obsidian h-16" />
         </div>
       )}
 
@@ -852,9 +858,8 @@ export default function HomePage() {
               </p>
             </div>
           </section>
-          <div className="obsidian-to-platinum h-16" />
-          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
-            <div className="mx-auto max-w-6xl px-6 space-y-12">
+          <section className="bg-[#060709] pb-20 pt-2 text-white">
+            <div className="mx-auto max-w-6xl px-6 space-y-10">
               <VaultAuditorTab state={liveState} />
               <div className="rounded-2xl border border-zinc-800 bg-[#0b0d12] p-6 text-zinc-100">
                 <div className="text-[11px] font-mono uppercase tracking-widest text-emerald-400">
@@ -871,7 +876,6 @@ export default function HomePage() {
               <PqAccountHubTab pqAccount={pqAccount} />
             </div>
           </section>
-          <div className="platinum-to-obsidian h-16" />
         </div>
       )}
 

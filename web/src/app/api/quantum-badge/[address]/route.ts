@@ -31,11 +31,12 @@ function renderBadge(left: string, right: string, color: string) {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ address: string }> }
 ) {
   const { address: raw } = await context.params;
   const addr = (raw ?? "").trim().toUpperCase();
+  const xlmHint = req.nextUrl.searchParams.get("xlm");
 
   let left = "QuantumMux X-Ray";
   let right = "INVALID ADDRESS";
@@ -51,17 +52,21 @@ export async function GET(
     color = "#059669";
   } else if (StrKey.isValidEd25519PublicKey(addr)) {
     let xlmNote = "RAW ED25519";
-    try {
-      const res = await fetch(`https://horizon.stellar.org/accounts/${addr}`, {
-        headers: { "User-Agent": "QuantumMux-Badge/3.0" },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        const xlm = Number((d.balances ?? []).find((b: { asset_type?: string }) => b.asset_type === "native")?.balance ?? 0);
-        if (xlm > 0) xlmNote = `${fmtCompact(xlm)} XLM EXPOSED`;
-      }
-    } catch {}
+    if (xlmHint !== null && Number.isFinite(Number(xlmHint)) && Number(xlmHint) > 0) {
+      xlmNote = `${fmtCompact(Number(xlmHint))} XLM EXPOSED`;
+    } else {
+      try {
+        const res = await fetch(`https://horizon.stellar.org/accounts/${addr}`, {
+          headers: { "User-Agent": "QuantumMux-Badge/3.0" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const d = await res.json();
+          const xlm = Number((d.balances ?? []).find((b: { asset_type?: string }) => b.asset_type === "native")?.balance ?? 0);
+          if (xlm > 0) xlmNote = `${fmtCompact(xlm)} XLM EXPOSED`;
+        }
+      } catch {}
+    }
     right = `DAY-0 EXPOSED · ${xlmNote}`;
     color = "#dc2626";
   }

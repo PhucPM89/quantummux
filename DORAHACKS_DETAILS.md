@@ -9,7 +9,7 @@ Built natively on **Stellar Protocol 30 ("Bell")** (`soroban-sdk 30.0.0`, `stell
 ## Live Links & On-Chain Proof (Zero Wallet Required)
 
 - **Live Web App (Mainnet Day-0 X-Ray + Live Published-Key Honeypot + 1,024× Merkle Claimer):** https://quantummux.vercel.app
-- **Demo Video (1080p Live Walkthrough):** <NEW_QMUX_V3_YT_URL>
+- **Demo Video (1080p Live Walkthrough):** https://youtu.be/cC8xQop_wz8
 - **Source Code (MIT, 19/19 Rust tests):** https://github.com/PhucPM89/quantummux
 - **`QuantumMux v3.0` Contract (`69,592 B` WASM · 63 exported fns):** https://stellar.expert/explorer/testnet/contract/CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7
 - **`PqAccount` Smart Account (`10,362 B` WASM · `HybridEd25519AndPq`):** https://stellar.expert/explorer/testnet/contract/CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE

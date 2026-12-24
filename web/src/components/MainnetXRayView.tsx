@@ -190,13 +190,17 @@ export default function MainnetXRayView() {
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/quantum-badge/${data.address}`} alt="Exposed G... Badge" className="h-[22px]" />
+                  <img
+                    src={`/api/quantum-badge/${data.address}?xlm=${encodeURIComponent(String(Math.round(data.xlmBalance)))}`}
+                    alt="Exposed G... Badge"
+                    className="h-[22px] w-auto rounded"
+                  />
                   <span className="text-xs text-zinc-500 font-mono">vs after QuantumMux:</span>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`/api/quantum-badge/${DEPLOYMENT.contracts.quantumMux.contractId}`}
                     alt="Protected QuantumMux Badge"
-                    className="h-[22px]"
+                    className="h-[22px] w-auto rounded"
                   />
                 </div>
               </div>
