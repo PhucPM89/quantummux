@@ -10,7 +10,7 @@
 Built natively on **Stellar Protocol 30 ("Bell")** (`soroban-sdk 30.0.0`, `stellar-cli 30.1.0`, `@stellar/stellar-sdk`).
 
 - **Live Interactive Web App (Zero Wallet Required — Real Mainnet X-Ray + Live Testnet Honeypot & Merkle Claimer):** [https://quantummux.vercel.app](https://quantummux.vercel.app)
-- **Live 1080p Demo Video (YouTube):** [https://youtu.be/cC8xQop_wz8](https://youtu.be/cC8xQop_wz8)
+- **Live 1080p Demo Video (YouTube):** [https://youtu.be/gW4ZihlxmD0](https://youtu.be/gW4ZihlxmD0)
 - **DoraHacks BUIDL (`#55005`):** [https://dorahacks.io/build/55005](https://dorahacks.io/build/55005)
 - **`QuantumMux v3.0` Testnet Contract (`69,592 B`, 63 exported fns):** [`CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7`](https://stellar.expert/explorer/testnet/contract/CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7)
 - **`PqAccount` Smart Account (`10,362 B`, `HybridEd25519AndPq`):** [`CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE`](https://stellar.expert/explorer/testnet/contract/CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE)
