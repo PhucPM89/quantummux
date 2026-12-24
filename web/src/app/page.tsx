@@ -593,6 +593,63 @@ export default function HomePage() {
                 </div>
               </div>
 
+              {/* Section 3B: Measured 10,000-User Scale Benchmark (Omnibus vs Per-User PQ) */}
+              <div className="mt-28 border-t border-black/15 pt-14">
+                <div className="flex flex-wrap items-end justify-between gap-6">
+                  <div>
+                    <div className="text-xs font-medium uppercase tracking-widest text-black/50">
+                      Measured Protocol 30 Scale Economics
+                    </div>
+                    <h2 className="mt-2 max-w-2xl text-4xl font-medium leading-[1.06] tracking-[-0.04em] text-[#0b0d11]">
+                      Why one omnibus beats ten thousand PQ wallets.
+                    </h2>
+                  </div>
+                  <p className="max-w-sm text-sm leading-relaxed text-black/65">
+                    Per-user smart accounts multiply deploy fees, WASM rent, and 3,309-byte signature
+                    overhead linearly. QuantumMux amortizes all three.
+                  </p>
+                </div>
+
+                <div className="mt-8 overflow-x-auto rounded-2xl bg-[#0d0f13] p-6 text-white shadow-2xl sm:p-8">
+                  <table className="w-full min-w-[600px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-slate-400">
+                        <th className="pb-3.5 font-medium">10,000 Institutional / Retail Users</th>
+                        <th className="pb-3.5 font-medium">Per-User PQ Smart Accounts</th>
+                        <th className="pb-3.5 font-medium text-emerald-400">QuantumMux v2.3 Omnibus</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10 text-xs sm:text-sm">
+                      <tr>
+                        <td className="py-3.5 text-slate-300">Soroban contract deployments</td>
+                        <td className="mono py-3.5 text-rose-300">10,000 deployments</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">1 deployment (52.4 KB)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3.5 text-slate-300">Per-user onboarding deploy cost</td>
+                        <td className="mono py-3.5 text-rose-300">~1,000+ XLM total rent</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">0 deploy (CAP-84 W... virtual ID)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3.5 text-slate-300">ML-DSA-65 signature size per payout</td>
+                        <td className="mono py-3.5 text-slate-300">3,309 bytes / transfer</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">~206 bytes / leg (16× batch clearing)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3.5 text-slate-300">Compromised operational key blast radius</td>
+                        <td className="mono py-3.5 text-rose-300">100% treasury sweep</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">Token + cap scoped · 1-TX Kill Switch (0.00218 XLM)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3.5 text-slate-300">Lost master PQ key recovery</td>
+                        <td className="mono py-3.5 text-rose-300">Permanent funds loss</td>
+                        <td className="mono py-3.5 font-semibold text-emerald-300">2-of-3 ML-DSA-65 Guardians + 3,600s owner veto</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
               {/* Section 4: Trust & Honest Limits (Zero Hype, 100% Transparency) */}
               <div className="mt-28 grid grid-cols-1 gap-10 lg:grid-cols-12">
                 <div className="lg:col-span-5">
@@ -718,9 +775,13 @@ export default function HomePage() {
               </p>
             </div>
           </section>
-          <div className="mx-auto max-w-6xl px-6 py-10">
-            <PqSignerLabTab />
-          </div>
+          <div className="obsidian-to-platinum h-16" />
+          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
+            <div className="mx-auto max-w-6xl px-6">
+              <PqSignerLabTab />
+            </div>
+          </section>
+          <div className="platinum-to-obsidian h-16" />
         </div>
       )}
 
@@ -747,9 +808,13 @@ export default function HomePage() {
               </p>
             </div>
           </section>
-          <div className="mx-auto max-w-6xl px-6 py-10">
-            <VaultAuditorTab state={liveState} />
-          </div>
+          <div className="obsidian-to-platinum h-16" />
+          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
+            <div className="mx-auto max-w-6xl px-6">
+              <VaultAuditorTab state={liveState} />
+            </div>
+          </section>
+          <div className="platinum-to-obsidian h-16" />
         </div>
       )}
 
@@ -776,9 +841,13 @@ export default function HomePage() {
               </p>
             </div>
           </section>
-          <div className="mx-auto max-w-6xl px-6 py-10">
-            <PqAccountHubTab pqAccount={pqAccount} />
-          </div>
+          <div className="obsidian-to-platinum h-16" />
+          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
+            <div className="mx-auto max-w-6xl px-6">
+              <PqAccountHubTab pqAccount={pqAccount} />
+            </div>
+          </section>
+          <div className="platinum-to-obsidian h-16" />
         </div>
       )}
 

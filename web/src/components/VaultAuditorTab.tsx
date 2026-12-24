@@ -164,8 +164,8 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-sky-500/25 bg-[#0b1120] p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-sky-300">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-white">
             <span>CAP-87 ML-DSA-65 VERIFICATIONS</span>
             <CheckCircle2 className="h-4 w-4 text-sky-400" />
           </div>
@@ -177,7 +177,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-300">
             <span>VIRTUAL W... SUB-ACCOUNTS</span>
             <Layers className="h-4 w-4 text-amber-400" />
@@ -193,7 +193,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-300">
             <span>LEDGER & CLEARING</span>
             <ArrowRightLeft className="h-4 w-4 text-purple-400" />
@@ -210,7 +210,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
       </div>
 
       {/* Live CAP-84 W... Sub-Accounts Table */}
-      <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+      <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-white">
@@ -229,7 +229,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
             href={DEPLOYMENT.contracts.quantumMux.explorerUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
           >
             Inspect Contract on Stellar Expert <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -237,7 +237,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-slate-400">
+            <thead className="border-b border-white/10 text-slate-400">
               <tr>
                 <th className="pb-2.5 pr-4 font-medium">Sub-Account</th>
                 <th className="pb-2.5 pr-4 font-medium">Namespace</th>
@@ -255,7 +255,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                   </td>
                   <td className="py-3 pr-4">
                     {sub.type === "managed" ? (
-                      <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">
+                      <span className="rounded-full border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[11px] text-white">
                         Managed [1..2⁶³-1]
                       </span>
                     ) : (
@@ -266,12 +266,12 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                   </td>
                   <td className="py-3 pr-4">
                     <div className="flex items-center gap-2">
-                      <span className="mono text-sky-300">
+                      <span className="mono text-white">
                         {sub.wAddress.slice(0, 14)}...{sub.wAddress.slice(-10)}
                       </span>
                       <button
                         onClick={() => copyText(sub.subId, sub.wAddress)}
-                        className="rounded border border-slate-700 p-1 text-slate-400 hover:border-sky-500 hover:text-sky-300"
+                        className="rounded border border-white/15 p-1 text-slate-400 hover:border-sky-500 hover:text-white"
                         title="Copy full W... address"
                       >
                         {copiedKey === sub.subId ? (
@@ -297,22 +297,22 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
         </div>
 
         {/* Live On-Chain Sub-Account Lookup (Any W... or Sub-Account ID, incl. newly minted Tab 2 vaults!) */}
-        <div className="mt-5 rounded-xl border border-sky-500/25 bg-[#050811] p-4">
+        <div className="mt-5 rounded-xl border border-white/10 bg-black/45 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+            <div className="flex items-center gap-2 text-xs font-semibold text-white">
               <Search className="h-3.5 w-3.5" />
               Live On-Chain Sub-Account Lookup (Paste ANY Sub-Account ID or W... Address — e.g. your Tab 2 Vault!)
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               <button
                 onClick={() => handleLookupSub("1001")}
-                className="mono rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+                className="mono rounded border border-white/15 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-white"
               >
                 #1001
               </button>
               <button
                 onClick={() => handleLookupSub(DEPLOYMENT.subAccounts[2].wAddress)}
-                className="mono rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+                className="mono rounded border border-white/15 px-2 py-0.5 text-slate-300 hover:border-sky-500 hover:text-white"
               >
                 Alice W...
               </button>
@@ -325,12 +325,12 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
               onChange={(e) => setLookupQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleLookupSub()}
               placeholder="Paste numeric Sub-Account ID or CAP-84 W... address..."
-              className="mono flex-1 rounded-lg border border-slate-700 bg-[#0b1120] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              className="mono flex-1 rounded-lg border border-white/15 bg-[#0d0f13] shadow-2xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             />
             <button
               onClick={() => handleLookupSub()}
               disabled={lookupLoading || !lookupQuery.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-slate-200 disabled:opacity-40"
             >
               {lookupLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
               Query Live Testnet
@@ -342,7 +342,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
               <div>
                 <div className="text-[10px] uppercase text-slate-400">Label &amp; Namespace</div>
                 <div className="font-semibold text-white">{lookupRes.label}</div>
-                <div className="mono text-[11px] text-sky-300">{lookupRes.namespace}</div>
+                <div className="mono text-[11px] text-white">{lookupRes.namespace}</div>
               </div>
               <div>
                 <div className="text-[10px] uppercase text-slate-400">Live XLM Balance</div>
@@ -378,7 +378,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
 
       {/* Interactive CAP-84 W... StrKey Codec */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
           <div className="mb-3 flex items-center gap-2">
             <Binary className="h-4 w-4 text-sky-400" />
             <h3 className="text-sm font-semibold text-white">
@@ -394,12 +394,12 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
             type="text"
             value={subIdInput}
             onChange={(e) => setSubIdInput(e.target.value)}
-            className="mono mt-2 w-full rounded-lg border border-slate-700 bg-[#050811] px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
+            className="mono mt-2 w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-sky-500 focus:outline-none"
           />
           {encodeErr ? (
             <p className="mt-2 text-xs text-rose-400">{encodeErr}</p>
           ) : (
-            <div className="mt-3 rounded-lg border border-slate-800 bg-[#050811] p-3">
+            <div className="mt-3 rounded-lg border border-white/10 bg-black/45 p-3">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>
                   Encoded CAP-84 Address (
@@ -412,12 +412,12 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                   {copiedKey === "encodedW" ? "Copied!" : "Copy"}
                 </button>
               </div>
-              <div className="mono mt-1 break-all text-xs text-sky-300">{encodedW}</div>
+              <div className="mono mt-1 break-all text-xs text-white">{encodedW}</div>
             </div>
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
           <div className="mb-3 flex items-center gap-2">
             <Binary className="h-4 w-4 text-emerald-400" />
             <h3 className="text-sm font-semibold text-white">
@@ -431,13 +431,13 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
             type="text"
             value={decodeInput}
             onChange={(e) => setDecodeInput(e.target.value)}
-            className="mono mt-2 w-full rounded-lg border border-slate-700 bg-[#050811] px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+            className="mono mt-2 w-full rounded-lg border border-white/15 bg-black/45 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
           />
           {decodeErr ? (
             <p className="mt-2 text-xs text-rose-400">{decodeErr}</p>
           ) : (
             decodedInfo && (
-              <div className="mt-3 space-y-1.5 rounded-lg border border-slate-800 bg-[#050811] p-3 text-xs">
+              <div className="mt-3 space-y-1.5 rounded-lg border border-white/10 bg-black/45 p-3 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-400">Underlying Contract:</span>
                   <span className="mono text-emerald-300">
@@ -452,7 +452,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-400">Namespace Partition:</span>
-                  <span className="mono text-sky-300">{decodedInfo.namespace}</span>
+                  <span className="mono text-white">{decodedInfo.namespace}</span>
                 </div>
               </div>
             )
@@ -462,9 +462,9 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
 
       {/* v2.0 Institutional Highlights: Batch PQ Amortization + 2-of-3 PQ Guardians */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-sky-500/25 bg-[#0b1120] p-4 text-xs">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-4 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-sky-300">
+            <span className="font-semibold text-white">
               AMORTIZED BATCH PQ CLEARING (v2.3)
             </span>
             <a
@@ -487,7 +487,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-purple-500/25 bg-[#0b1120] p-4 text-xs">
+        <div className="rounded-xl border border-purple-500/25 bg-[#0d0f13] shadow-2xl p-4 text-xs">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-purple-300">
               M-OF-N POST-QUANTUM GUARDIAN RECOVERY (#1001)
@@ -516,7 +516,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
       </div>
 
       {/* Verifiable Stellar Testnet Transactions Ledger */}
-      <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+      <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-white">
@@ -535,7 +535,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-slate-400">
+            <thead className="border-b border-white/10 text-slate-400">
               <tr>
                 <th className="pb-2 pr-3 font-medium">Operation</th>
                 <th className="pb-2 pr-3 font-medium">Contract Method</th>
@@ -550,7 +550,7 @@ export function VaultAuditorTab({ state }: { state: LiveStatePayload }) {
                 <tr key={tx.hash} className="hover:bg-slate-900/40">
                   <td className="py-2.5 pr-3 font-medium text-slate-200">{tx.label}</td>
                   <td className="py-2.5 pr-3">
-                    <span className="mono rounded bg-slate-800/80 px-2 py-0.5 text-[11px] text-sky-300">
+                    <span className="mono rounded bg-slate-800/80 px-2 py-0.5 text-[11px] text-white">
                       {tx.method}
                     </span>
                   </td>

@@ -46,7 +46,7 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border border-sky-500/30 bg-[#0b1120] p-5 lg:col-span-2">
+        <div className="rounded-xl border border-white/12 bg-[#0d0f13] shadow-2xl p-5 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 text-base font-semibold text-white">
@@ -67,31 +67,31 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
               href={DEPLOYMENT.contracts.pqAccount.explorerUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
             >
               View on Stellar Expert <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-800 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-white/10 bg-black/45 p-3 text-xs">
               <div className="text-slate-400">Live Contract ID</div>
-              <div className="mono mt-1 break-all text-sky-300">
+              <div className="mono mt-1 break-all text-white">
                 {DEPLOYMENT.contracts.pqAccount.contractId}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-white/10 bg-black/45 p-3 text-xs">
               <div className="text-slate-400">Active Authentication Mode</div>
               <div className="mono mt-1 font-semibold text-emerald-300">{pqAccount.mode}</div>
               <div className="mt-0.5 text-[11px] text-slate-400">
                 Requires BOTH classic Ed25519 &amp; ML-DSA-65 signatures
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-white/10 bg-black/45 p-3 text-xs">
               <div className="text-slate-400">ML-DSA-65 Public Key ({pqAccount.pqPkLength} bytes)</div>
               <div className="mono mt-1 text-slate-200">0x{pqAccount.pqPkPrefixHex}...</div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-white/10 bg-black/45 p-3 text-xs">
               <div className="text-slate-400">Security Controls</div>
               <div className="mono mt-1 text-slate-200">
                 frozen={String(pqAccount.frozen)} · allow_deploy={String(pqAccount.allowContractDeploy)}
@@ -103,7 +103,7 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-3.5 text-xs">
             <div>
               <div className="font-semibold text-emerald-300">
-                🔥 LIVE ON-CHAIN __check_auth PROOF (Protocol 30 sorobanCredentialsAddressV2)
+                VERIFIED LIVE ON-CHAIN __check_auth PROOF (Protocol 30 sorobanCredentialsAddressV2)
               </div>
               <p className="mt-0.5 text-slate-300">
                 This <span className="mono">PqAccount</span> authorized a live 5 XLM CAP-84{" "}
@@ -123,7 +123,7 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
           </div>
         </div>
 
-        <div className="rounded-xl border border-emerald-500/25 bg-[#0b1120] p-5">
+        <div className="rounded-xl border border-emerald-500/25 bg-[#0d0f13] shadow-2xl p-5">
           <h3 className="text-sm font-semibold text-white">Security Audit Guarantees</h3>
           <ul className="mt-3 space-y-2.5 text-xs text-slate-300">
             <li className="flex items-start gap-2">
@@ -159,7 +159,7 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
       </div>
 
       {/* Rust Integration Snippet */}
-      <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+      <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4 text-sky-400" />
@@ -169,7 +169,7 @@ export function PqAccountHubTab({ pqAccount }: { pqAccount: PqAccountLiveState }
           </div>
           <span className="mono text-[11px] text-slate-400">contracts/pq_account/src/lib.rs</span>
         </div>
-        <pre className="mono overflow-x-auto rounded-lg border border-slate-800 bg-[#050811] p-4 text-[11px] leading-relaxed text-sky-200">
+        <pre className="mono overflow-x-auto rounded-lg border border-white/10 bg-black/45 p-4 text-[11px] leading-relaxed text-slate-200">
           {RUST_SNIPPET}
         </pre>
       </div>

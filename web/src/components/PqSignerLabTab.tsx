@@ -228,9 +228,9 @@ export function PqSignerLabTab() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-950/40 via-[#0b1120] to-emerald-950/30 p-5">
+      <div className="rounded-xl border border-white/12 bg-gradient-to-r from-sky-950/40 via-[#0b1120] to-emerald-950/30 p-5">
         <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-sky-500/15 p-2.5 text-sky-400">
+          <div className="rounded-lg bg-white/10 p-2.5 text-sky-400">
             <Cpu className="h-5 w-5" />
           </div>
           <div>
@@ -250,10 +250,10 @@ export function PqSignerLabTab() {
       {/* 3-Step Interactive Pipeline */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Step 1 */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
           <div>
             <div className="flex items-center justify-between">
-              <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+              <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white">
                 STEP 1
               </span>
               <KeyRound className="h-4 w-4 text-sky-400" />
@@ -272,7 +272,7 @@ export function PqSignerLabTab() {
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 maxLength={64}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#050811] px-3 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-white/15 bg-black/45 px-3 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
               />
             </div>
             {keys && (
@@ -293,7 +293,7 @@ export function PqSignerLabTab() {
           </div>
           <button
             onClick={handleGenerateKey}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-slate-200"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {keys ? "Regenerate ML-DSA-65 Keypair" : "Generate ML-DSA-65 Keypair"}
@@ -301,7 +301,7 @@ export function PqSignerLabTab() {
         </div>
 
         {/* Step 2 */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
           <div>
             <div className="flex items-center justify-between">
               <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
@@ -332,7 +332,7 @@ export function PqSignerLabTab() {
                 </div>
                 <div className="pt-1 text-slate-400">
                   <div className="text-[10px] uppercase text-slate-500">Your CAP-84 W... Address</div>
-                  <div className="mono break-all text-sky-300">{preview.wAddress}</div>
+                  <div className="mono break-all text-white">{preview.wAddress}</div>
                 </div>
               </div>
             )}
@@ -348,7 +348,7 @@ export function PqSignerLabTab() {
         </div>
 
         {/* Step 3 */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0b1120] p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-5">
           <div>
             <div className="flex items-center justify-between">
               <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -373,7 +373,7 @@ export function PqSignerLabTab() {
                 <div className="font-semibold">
                   {verifyRes.verified
                     ? "✅ VERIFIED BY STELLAR PROTOCOL 30 CAP-87 HOST!"
-                    : "🛡️ REJECTED BY STELLAR PROTOCOL 30 CAP-87 HOST!"}
+                    : "REJECTED BY STELLAR PROTOCOL 30 CAP-87 HOST!"}
                 </div>
                 <div className="mt-1.5 space-y-1">
                   <div className="flex justify-between">
@@ -432,7 +432,7 @@ export function PqSignerLabTab() {
             <p className="mt-1 text-xs text-slate-300">
               Our gasless Testnet relayer pays the stroop fee, registers your browser-generated ML-DSA-65 vault on-chain,
               drips <strong className="text-white">1.00 Testnet XLM</strong> into your new CAP-84{" "}
-              <span className="mono text-sky-300">W...</span> address, and lets you sign a real{" "}
+              <span className="mono text-white">W...</span> address, and lets you sign a real{" "}
               <strong className="text-white">0.50 XLM</strong> post-quantum withdrawal!
             </p>
           </div>
@@ -462,7 +462,7 @@ export function PqSignerLabTab() {
 
         {liveMint && (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-lg border border-emerald-500/30 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-emerald-500/30 bg-black/45 p-3 text-xs">
               <div className="text-[11px] font-semibold text-emerald-400">
                 1. FINALIZED register_self_pq (Ledger #{liveMint.registerTx.ledger})
               </div>
@@ -479,7 +479,7 @@ export function PqSignerLabTab() {
               </a>
             </div>
 
-            <div className="rounded-lg border border-emerald-500/30 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-emerald-500/30 bg-black/45 p-3 text-xs">
               <div className="text-[11px] font-semibold text-emerald-400">
                 2. FINALIZED CAP-84 W... 1.00 XLM Deposit (Ledger #{liveMint.depositTx.ledger})
               </div>
@@ -496,7 +496,7 @@ export function PqSignerLabTab() {
               </a>
             </div>
 
-            <div className="rounded-lg border border-sky-500/30 bg-[#050811] p-3 text-xs">
+            <div className="rounded-lg border border-white/12 bg-black/45 p-3 text-xs">
               {liveWithdraw ? (
                 <>
                   <div className="text-[11px] font-semibold text-sky-400">
@@ -532,7 +532,7 @@ export function PqSignerLabTab() {
       </div>
 
       {loading && (
-        <div className="flex items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-950/20 px-4 py-3 text-xs text-sky-200">
+        <div className="flex items-center gap-2 rounded-lg border border-white/12 bg-sky-950/20 px-4 py-3 text-xs text-slate-200">
           <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
           <span>{loading}</span>
         </div>
@@ -545,7 +545,7 @@ export function PqSignerLabTab() {
       )}
 
       {preview && (
-        <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
+        <div className="rounded-xl border border-white/10 bg-[#0d0f13] shadow-2xl p-4">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-white">
               Domain-Separated Canonical Payload Bytes ({preview.payloadLength} bytes)
@@ -554,7 +554,7 @@ export function PqSignerLabTab() {
               Domain: QMUX:V1:REG_SELF: | Context: &quot;{preview.context}&quot;
             </span>
           </div>
-          <div className="mono mt-2 break-all rounded-lg border border-slate-800 bg-[#050811] p-3 text-[11px] text-slate-400">
+          <div className="mono mt-2 break-all rounded-lg border border-white/10 bg-black/45 p-3 text-[11px] text-slate-400">
             0x{preview.payloadHex}
           </div>
         </div>
