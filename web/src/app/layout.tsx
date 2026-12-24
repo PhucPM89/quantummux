@@ -5,6 +5,17 @@ export const metadata: Metadata = {
   title: "QuantumMux — Post-quantum custody, proven on Stellar",
   description:
     "One Soroban vault protects 2⁶⁴ Stellar accounts with native NIST FIPS-204 ML-DSA-65 verification. Zero per-user contract deploy. Live on Stellar Protocol 30 Testnet.",
+  openGraph: {
+    title: "QuantumMux — Post-quantum custody, proven on Stellar",
+    description:
+      "One 52 KB Soroban vault protects 2⁶⁴ Stellar accounts with native NIST ML-DSA-65 verification. Zero per-user deploy cost.",
+    images: [{ url: "/og-poster.jpg", width: 1408, height: 768, alt: "QuantumMux Keynote Poster" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "QuantumMux — Post-quantum custody, proven on Stellar",
+    images: ["/og-poster.jpg"],
+  },
 };
 
 export default function RootLayout({
