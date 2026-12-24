@@ -200,7 +200,7 @@ export default function HomePage() {
                 }`}
               />
               <span className="mono tabular-nums">
-                #{liveState.solvency.ledgerSequence.toLocaleString()}
+                #{liveState.solvency.ledgerSequence.toLocaleString("en-US")}
               </span>
               <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
             </button>
@@ -276,7 +276,7 @@ export default function HomePage() {
                 <div>
                   <div className="text-xs text-slate-400">Latest ledger on Testnet</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    {liveState.solvency.ledgerSequence.toLocaleString()}
+                    {liveState.solvency.ledgerSequence.toLocaleString("en-US")}
                   </div>
                 </div>
                 <div>
@@ -641,8 +641,9 @@ export default function HomePage() {
                   <div className="py-5">
                     <div className="text-base font-semibold text-[#0b0d11]">Honest limits</div>
                     <p className="mt-1 text-sm text-black/65">
-                      Running on Stellar Protocol 30 Testnet today; mainnet deployment activates as
-                      soon as CAP-84 and CAP-87 land on Stellar Public. The gasless browser relayer
+                      Deployed on Stellar Protocol 30 Testnet so anyone can fire live attacks and
+                      mint W... sub-accounts with zero Mainnet XLM cost; the identical 52 KB WASM
+                      deploys unchanged to Stellar Mainnet Protocol 30. The gasless browser relayer
                       is intentionally capped for judge evaluation.
                     </p>
                   </div>

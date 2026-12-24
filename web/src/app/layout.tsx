@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://quantummux.vercel.app"),
   title: "QuantumMux — Post-quantum custody, proven on Stellar",
   description:
     "One Soroban vault protects 2⁶⁴ Stellar accounts with native NIST FIPS-204 ML-DSA-65 verification. Zero per-user contract deploy. Live on Stellar Protocol 30 Testnet.",

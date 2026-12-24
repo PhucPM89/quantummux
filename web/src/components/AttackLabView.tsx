@@ -243,7 +243,7 @@ export function AttackLabView({
             </div>
             <div>
               <div className="tabular-nums text-6xl font-medium tracking-[-0.04em] text-[#0b0d11] sm:text-7xl">
-                #{displayLedger.toLocaleString()}
+                #{displayLedger.toLocaleString("en-US")}
               </div>
               <p className="mt-2 text-sm text-black/65">
                 {runsCount > 0
@@ -302,8 +302,8 @@ export function AttackLabView({
                       <div className="mt-1 text-xs text-black/45">
                         <span className="mono">{row.method}()</span>
                         {row.latencyMs > 0
-                          ? ` · ${row.latencyMs}ms · ledger #${row.latestLedger.toLocaleString()}`
-                          : ` · verified on ledger #${row.latestLedger.toLocaleString()}`}
+                          ? ` · ${row.latencyMs}ms · ledger #${row.latestLedger.toLocaleString("en-US")}`
+                          : ` · verified on ledger #${row.latestLedger.toLocaleString("en-US")}`}
                       </div>
                     </div>
                     <div className="md:col-span-2 md:text-right">
