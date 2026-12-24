@@ -3,18 +3,18 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://quantummux.vercel.app"),
-  title: "QuantumMux — Post-quantum custody, proven on Stellar",
+  title: "QuantumMux v3.0 — Self-Defending Post-Quantum Protocol on Stellar",
   description:
-    "One Soroban vault protects 2⁶⁴ Stellar accounts with native NIST FIPS-204 ML-DSA-65 verification. Zero per-user contract deploy. Live on Stellar Protocol 30 Testnet.",
+    "Live Published-Key Breach Honeypot, Zero-Oracle NUMS Proof-of-Shor Circuit Breaker, Stellar Mainnet Day-0 G... Exposure X-Ray, and 1,024x Grover-Safe PQ Merkle Clearing on Protocol 30.",
   openGraph: {
-    title: "QuantumMux — Post-quantum custody, proven on Stellar",
+    title: "QuantumMux v3.0 — Here Is Our Live Private Key. Try To Steal The Vault.",
     description:
-      "One 52 KB Soroban vault protects 2⁶⁴ Stellar accounts with native NIST ML-DSA-65 verification. Zero per-user deploy cost.",
-    images: [{ url: "/og-poster.jpg", width: 1408, height: 768, alt: "QuantumMux Keynote Poster" }],
+      "Live Published-Key Honeypot + Zero-Oracle Proof-of-Shor Canary + Mainnet Day-0 G... Exposure X-Ray + 1,024x PQ Merkle Compression on Stellar Protocol 30.",
+    images: [{ url: "/og-poster.jpg", width: 1408, height: 768, alt: "QuantumMux v3.0 Keynote Poster" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "QuantumMux — Post-quantum custody, proven on Stellar",
+    title: "QuantumMux v3.0 — Self-Defending Post-Quantum Protocol on Stellar",
     images: ["/og-poster.jpg"],
   },
 };

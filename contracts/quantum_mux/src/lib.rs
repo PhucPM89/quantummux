@@ -12,6 +12,16 @@ pub const DAY_SECONDS: u64 = 86_400;
 pub const MAX_BATCH_LEGS: u32 = 16;
 pub const MAX_GUARDIANS: u32 = 5;
 pub const MIN_RECOVERY_TIMELOCK_SECONDS: u64 = 60;
+pub const MAX_MERKLE_DEPTH: u32 = 20;
+/// Verifiably backdoor-free Nothing-Up-My-Sleeve (NUMS) prime-order Curve25519 point:
+/// `8 * hash_to_curve(SHA-256("QuantumMux:NUMS:ProofOfShorCanary:StellarProtocol30:v1" || 3u32_be))`
+/// Stellar StrKey: `GB5HTO2W3ZKLV5GMVY7DIHFWWZN3IQDSFV7SGWKZFWBLYQVNRVVHKLHR`
+/// No human knows its discrete logarithm; producing a valid Ed25519 signature for this point
+/// mathematically proves Ed25519 / Curve25519 has been broken (Shor's algorithm / ECDLP break).
+pub const NUMS_QDAY_CANARY_PK: [u8; 32] = [
+    0x7a, 0x79, 0xbb, 0x56, 0xde, 0x54, 0xba, 0xf4, 0xcc, 0xae, 0x3e, 0x34, 0x1c, 0xb6, 0xb6, 0x5b,
+    0xb4, 0x40, 0x72, 0x2d, 0x7f, 0x23, 0x59, 0x59, 0x2d, 0x82, 0xbc, 0x42, 0xad, 0x8d, 0x6a, 0x75,
+];
 /// Bit 63 partitions the 64-bit CAP-84 `W...` sub-account namespace:
 /// - `[1, 2^63 - 1]`: institutional managed sub-accounts (admin + owner dual ML-DSA-65)
 /// - `[2^63, 2^64 - 1]`: permissionless self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)`)
@@ -57,6 +67,15 @@ pub enum VaultError {
     RecoveryNotActive = 29,
     RecoveryTimelockNotElapsed = 30,
     DuplicateGuardianApproval = 31,
+    GlobalQDayActive = 32,
+    QDayAlreadyTriggered = 33,
+    HoneypotNotArmed = 34,
+    MerkleBatchNotFound = 35,
+    MerkleBatchExpired = 36,
+    MerkleBatchNotExpired = 37,
+    MerkleLeafAlreadyClaimed = 38,
+    InvalidMerkleProof = 39,
+    InvalidMerkleConfig = 40,
 }
 
 #[contracttype]
@@ -157,6 +176,43 @@ pub struct VaultStats {
     pub total_session_spends: u64,
 }
 
+/// Global Zero-Oracle Proof-of-Shor Circuit Breaker status.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QDayStatus {
+    pub canary_pk: BytesN<32>,
+    pub qday_active: bool,
+    pub triggered_ledger: u32,
+    pub bounty_balance: i128,
+}
+
+/// Per-treasury Active Breach Honeypot Tripwire (catches stolen Ed25519 hot keys TODAY).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HoneypotConfig {
+    pub decoy_pk: BytesN<32>,
+    pub tripped: bool,
+    pub trip_count: u32,
+    pub last_tripped_ledger: u32,
+    pub last_attacker_tag: String,
+}
+
+/// Grover-Safe Post-Quantum Merkle Clearing Batch (1 ML-DSA-65 sig -> up to 2^20 payouts).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MerkleBatch {
+    pub batch_id: u64,
+    pub from_sub_id: u64,
+    pub token: Address,
+    pub merkle_root: BytesN<32>,
+    pub total_amount: i128,
+    pub remaining_amount: i128,
+    pub leaf_count: u32,
+    pub claimed_count: u32,
+    pub expires_at: u64,
+    pub reclaimed: bool,
+}
+
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
@@ -176,6 +232,13 @@ enum DataKey {
     RecoveryNonce(u64),
     TotalAccounted(Address),
     AttributedRef(BytesN<32>),
+    GlobalQDayMode,
+    QDayTriggeredLedger,
+    QDayBounty(Address),
+    Honeypot(u64),
+    MerkleBatchCount,
+    MerkleBatch(u64),
+    MerkleClaimBucket(u64, u32),
 }
 
 #[contractevent]
@@ -952,6 +1015,270 @@ fn verify_ml_dsa_65(
         .ml_dsa_65_verify(public_key, message, signature, &ctx);
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QDayBountyFunded {
+    #[topic]
+    pub token: Address,
+    pub from: Address,
+    pub amount: i128,
+    pub new_bounty: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GlobalQDayTriggered {
+    #[topic]
+    pub token: Address,
+    pub bounty_recipient: Address,
+    pub bounty_paid: i128,
+    pub ledger_sequence: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HoneypotArmed {
+    #[topic]
+    pub sub_id: u64,
+    pub decoy_pk: BytesN<32>,
+    pub nonce: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HoneypotBreachTrapped {
+    #[topic]
+    pub sub_id: u64,
+    pub attacker_tag: String,
+    pub session_killed: bool,
+    pub trip_count: u32,
+    pub ledger_sequence: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MerkleBatchCommitted {
+    #[topic]
+    pub batch_id: u64,
+    #[topic]
+    pub from_sub_id: u64,
+    #[topic]
+    pub token: Address,
+    pub merkle_root: BytesN<32>,
+    pub total_amount: i128,
+    pub leaf_count: u32,
+    pub expires_at: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MerkleLeafClaimed {
+    #[topic]
+    pub batch_id: u64,
+    pub leaf_index: u32,
+    pub recipient: Address,
+    pub amount: i128,
+    pub remaining_amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MerkleBatchReclaimed {
+    #[topic]
+    pub batch_id: u64,
+    #[topic]
+    pub from_sub_id: u64,
+    pub reclaimed_amount: i128,
+}
+
+fn is_global_qday_active(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::GlobalQDayMode)
+        .unwrap_or(false)
+}
+
+fn read_canary_pk(env: &Env) -> BytesN<32> {
+    #[cfg(test)]
+    if let Some(pk) = env
+        .storage()
+        .instance()
+        .get::<_, BytesN<32>>(&soroban_sdk::symbol_short!("TCAN"))
+    {
+        return pk;
+    }
+    BytesN::from_array(env, &NUMS_QDAY_CANARY_PK)
+}
+
+fn bump_persistent(env: &Env, key: &DataKey) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_BUMP);
+}
+
+fn read_qday_bounty(env: &Env, token: &Address) -> i128 {
+    let key = DataKey::QDayBounty(token.clone());
+    if let Some(val) = env.storage().persistent().get::<_, i128>(&key) {
+        bump_persistent(env, &key);
+        val
+    } else {
+        0
+    }
+}
+
+fn write_qday_bounty(env: &Env, token: &Address, amount: i128) {
+    let key = DataKey::QDayBounty(token.clone());
+    env.storage().persistent().set(&key, &amount);
+    bump_persistent(env, &key);
+}
+
+fn read_honeypot(env: &Env, sub_id: u64) -> Option<HoneypotConfig> {
+    let key = DataKey::Honeypot(sub_id);
+    if let Some(hp) = env.storage().persistent().get::<_, HoneypotConfig>(&key) {
+        bump_persistent(env, &key);
+        Some(hp)
+    } else {
+        None
+    }
+}
+
+fn write_honeypot(env: &Env, sub_id: u64, hp: &HoneypotConfig) {
+    let key = DataKey::Honeypot(sub_id);
+    env.storage().persistent().set(&key, hp);
+    bump_persistent(env, &key);
+}
+
+fn read_merkle_batch(env: &Env, batch_id: u64) -> Result<MerkleBatch, VaultError> {
+    let key = DataKey::MerkleBatch(batch_id);
+    let batch = env
+        .storage()
+        .persistent()
+        .get::<_, MerkleBatch>(&key)
+        .ok_or(VaultError::MerkleBatchNotFound)?;
+    bump_persistent(env, &key);
+    Ok(batch)
+}
+
+fn write_merkle_batch(env: &Env, batch: &MerkleBatch) {
+    let key = DataKey::MerkleBatch(batch.batch_id);
+    env.storage().persistent().set(&key, batch);
+    bump_persistent(env, &key);
+}
+
+fn is_leaf_claimed(env: &Env, batch_id: u64, leaf_index: u32) -> bool {
+    let bucket_idx = leaf_index / 128;
+    let bit = 1u128 << (leaf_index % 128);
+    let key = DataKey::MerkleClaimBucket(batch_id, bucket_idx);
+    let mask = env.storage().persistent().get::<_, u128>(&key).unwrap_or(0);
+    (mask & bit) != 0
+}
+
+fn mark_leaf_claimed(env: &Env, batch_id: u64, leaf_index: u32) {
+    let bucket_idx = leaf_index / 128;
+    let bit = 1u128 << (leaf_index % 128);
+    let key = DataKey::MerkleClaimBucket(batch_id, bucket_idx);
+    let mask = env.storage().persistent().get::<_, u128>(&key).unwrap_or(0);
+    env.storage().persistent().set(&key, &(mask | bit));
+    bump_persistent(env, &key);
+}
+
+fn build_qday_proof_payload(env: &Env, bounty_recipient: &Address) -> Bytes {
+    // Binds bounty_recipient to prevent mempool front-running of a Proof-of-Shor submission.
+    let mut msg = init_domain_payload(env, b"QMUX:V3:QDAY_SHOR_PROOF:");
+    append_len_prefixed(&mut msg, &bounty_recipient.to_xdr(env));
+    msg
+}
+
+fn build_arm_honeypot_payload(
+    env: &Env,
+    sub_id: u64,
+    decoy_pk: &BytesN<32>,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V3:ARM_HONEYPOT:");
+    append_u64_be(&mut msg, sub_id);
+    msg.extend_from_slice(&decoy_pk.to_array());
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn build_honeypot_trap_payload(env: &Env, sub_id: u64, attacker_tag: &String) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V3:HONEYPOT_TRAP:");
+    append_u64_be(&mut msg, sub_id);
+    append_len_prefixed(&mut msg, &attacker_tag.to_xdr(env));
+    msg
+}
+
+fn build_merkle_batch_payload(
+    env: &Env,
+    from_sub_id: u64,
+    token: &Address,
+    merkle_root: &BytesN<32>,
+    total_amount: i128,
+    leaf_count: u32,
+    expires_at: u64,
+    nonce: u64,
+    deadline: u64,
+) -> Bytes {
+    let mut msg = init_domain_payload(env, b"QMUX:V3:MERKLE_BATCH:");
+    append_u64_be(&mut msg, from_sub_id);
+    append_len_prefixed(&mut msg, &token.to_xdr(env));
+    msg.extend_from_slice(&merkle_root.to_array());
+    append_i128_be(&mut msg, total_amount);
+    msg.extend_from_slice(&leaf_count.to_be_bytes());
+    append_u64_be(&mut msg, expires_at);
+    append_u64_be(&mut msg, nonce);
+    append_u64_be(&mut msg, deadline);
+    msg
+}
+
+fn compute_merkle_leaf_hash(
+    env: &Env,
+    batch_id: u64,
+    leaf_index: u32,
+    recipient: &MuxedAddress,
+    amount: i128,
+) -> BytesN<32> {
+    // Domain prefix 0x00 separates leaves from 0x01 internal nodes (immune to second-preimage).
+    let mut data = Bytes::new(env);
+    data.push_back(0x00);
+    data.extend_from_slice(b"QMUX:V3:MERKLE_LEAF:");
+    data.extend_from_slice(&env.ledger().network_id().to_array());
+    append_len_prefixed(&mut data, &env.current_contract_address().to_xdr(env));
+    append_u64_be(&mut data, batch_id);
+    data.extend_from_slice(&leaf_index.to_be_bytes());
+    append_len_prefixed(&mut data, &recipient.to_xdr(env));
+    append_i128_be(&mut data, amount);
+    env.crypto().sha256(&data).into()
+}
+
+fn verify_merkle_proof(
+    env: &Env,
+    leaf_hash: &BytesN<32>,
+    leaf_index: u32,
+    proof: &Vec<BytesN<32>>,
+    expected_root: &BytesN<32>,
+) -> bool {
+    let mut cur = leaf_hash.clone();
+    let mut idx = leaf_index;
+    for sibling in proof.iter() {
+        let mut node = Bytes::new(env);
+        node.push_back(0x01);
+        if (idx & 1) == 0 {
+            node.extend_from_slice(&cur.to_array());
+            node.extend_from_slice(&sibling.to_array());
+        } else {
+            node.extend_from_slice(&sibling.to_array());
+            node.extend_from_slice(&cur.to_array());
+        }
+        cur = env.crypto().sha256(&node).into();
+        idx >>= 1;
+    }
+    idx == 0 && &cur == expected_root
+}
+
 #[contract]
 pub struct QuantumMux;
 
@@ -1648,6 +1975,9 @@ impl QuantumMux {
         pq_sig: BytesN<3309>,
     ) -> Result<SessionKey, VaultError> {
         bump_instance(&env);
+        if is_global_qday_active(&env) {
+            return Err(VaultError::GlobalQDayActive);
+        }
         let now = env.ledger().timestamp();
         if now > deadline {
             return Err(VaultError::SignatureExpired);
@@ -1730,6 +2060,9 @@ impl QuantumMux {
         ed_sig: BytesN<64>,
     ) -> Result<i128, VaultError> {
         bump_instance(&env);
+        if is_global_qday_active(&env) {
+            return Err(VaultError::GlobalQDayActive);
+        }
         if amount <= 0 {
             return Err(VaultError::InvalidAmount);
         }
@@ -2538,6 +2871,510 @@ impl QuantumMux {
         deadline: u64,
     ) -> Bytes {
         build_cancel_recovery_payload(&env, sub_id, nonce, deadline)
+    }
+
+    // -------------------------------------------------------------------------
+    // v3.0 — Zero-Oracle NUMS Proof-of-Shor Global Circuit Breaker
+    // -------------------------------------------------------------------------
+
+    #[cfg(test)]
+    pub fn set_test_canary_pk(env: Env, canary_pk: BytesN<32>) {
+        env.storage()
+            .instance()
+            .set(&soroban_sdk::symbol_short!("TCAN"), &canary_pk);
+    }
+
+    /// Funds the on-chain Proof-of-Shor white-hat bounty pool (exact solvency preserved).
+    pub fn fund_qday_bounty(
+        env: Env,
+        from: Address,
+        token: Address,
+        amount: i128,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        from.require_auth();
+        let vault_addr = env.current_contract_address();
+        let tc = token::Client::new(&env, &token);
+        let bal_before = tc.balance(&vault_addr);
+        tc.transfer(&from, &vault_addr, &amount);
+        let bal_after = tc.balance(&vault_addr);
+        let delta = bal_after
+            .checked_sub(bal_before)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if delta != amount {
+            return Err(VaultError::CustodyDeltaMismatch);
+        }
+
+        let new_bounty = read_qday_bounty(&env, &token)
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let new_total = read_total_accounted(&env, &token)
+            .checked_add(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_qday_bounty(&env, &token, new_bounty);
+        write_total_accounted(&env, &token, new_total);
+
+        QDayBountyFunded {
+            token,
+            from,
+            amount,
+            new_bounty,
+        }
+        .publish(&env);
+        Ok(new_bounty)
+    }
+
+    /// Permissionless Zero-Oracle Proof-of-Shor Circuit Breaker:
+    /// Submitting a valid Ed25519 signature for the provably unowned NUMS Curve25519 canary
+    /// mathematically proves Ed25519 has fallen — atomically killing ALL Ed25519 hot sessions
+    /// globally across all 2^64 sub-accounts and paying the white-hat bounty to `bounty_recipient`.
+    pub fn prove_ed25519_broken(
+        env: Env,
+        token: Address,
+        bounty_recipient: Address,
+        ed_sig: BytesN<64>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if is_global_qday_active(&env) {
+            return Err(VaultError::QDayAlreadyTriggered);
+        }
+        let vault_addr = env.current_contract_address();
+        if bounty_recipient == vault_addr {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+        let canary_pk = read_canary_pk(&env);
+        let payload = build_qday_proof_payload(&env, &bounty_recipient);
+        // Native Stellar Protocol 30 Ed25519 verification — panics on any forged signature.
+        env.crypto().ed25519_verify(&canary_pk, &payload, &ed_sig);
+
+        let ledger_seq = env.ledger().sequence();
+        env.storage().instance().set(&DataKey::GlobalQDayMode, &true);
+        env.storage()
+            .instance()
+            .set(&DataKey::QDayTriggeredLedger, &ledger_seq);
+
+        let bounty = read_qday_bounty(&env, &token);
+        if bounty > 0 {
+            let new_total = read_total_accounted(&env, &token)
+                .checked_sub(bounty)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            write_qday_bounty(&env, &token, 0);
+            write_total_accounted(&env, &token, new_total);
+
+            let tc = token::Client::new(&env, &token);
+            let bal_before = tc.balance(&vault_addr);
+            tc.transfer(&vault_addr, &bounty_recipient, &bounty);
+            let bal_after = tc.balance(&vault_addr);
+            let delta = bal_before
+                .checked_sub(bal_after)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            if delta != bounty || bal_after < new_total {
+                return Err(VaultError::CustodyDeltaMismatch);
+            }
+        }
+
+        GlobalQDayTriggered {
+            token,
+            bounty_recipient,
+            bounty_paid: bounty,
+            ledger_sequence: ledger_seq,
+        }
+        .publish(&env);
+        Ok(bounty)
+    }
+
+    pub fn get_qday_status(env: Env, token: Address) -> QDayStatus {
+        QDayStatus {
+            canary_pk: read_canary_pk(&env),
+            qday_active: is_global_qday_active(&env),
+            triggered_ledger: env
+                .storage()
+                .instance()
+                .get(&DataKey::QDayTriggeredLedger)
+                .unwrap_or(0),
+            bounty_balance: read_qday_bounty(&env, &token),
+        }
+    }
+
+    pub fn preview_qday_proof_msg(env: Env, bounty_recipient: Address) -> Bytes {
+        build_qday_proof_payload(&env, &bounty_recipient)
+    }
+
+    // -------------------------------------------------------------------------
+    // v3.0 — Active Breach Honeypot Tripwire (Published-Key Trap — Works Today)
+    // -------------------------------------------------------------------------
+
+    /// Arms (or re-arms) a decoy Ed25519 tripwire key for `sub_id` authorized by Master ML-DSA-65.
+    pub fn arm_honeypot_pq(
+        env: Env,
+        sub_id: u64,
+        decoy_pk: BytesN<32>,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<HoneypotConfig, VaultError> {
+        bump_instance(&env);
+        if env.ledger().timestamp() > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        let mut sub = read_sub_account(&env, sub_id)?;
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+        let payload = build_arm_honeypot_payload(&env, sub_id, &decoy_pk, nonce, deadline);
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let prev_trips = read_honeypot(&env, sub_id).map(|h| h.trip_count).unwrap_or(0);
+        let hp = HoneypotConfig {
+            decoy_pk: decoy_pk.clone(),
+            tripped: false,
+            trip_count: prev_trips,
+            last_tripped_ledger: 0,
+            last_attacker_tag: String::from_str(&env, ""),
+        };
+        write_honeypot(&env, sub_id, &hp);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        HoneypotArmed {
+            sub_id,
+            decoy_pk,
+            nonce,
+        }
+        .publish(&env);
+        Ok(hp)
+    }
+
+    /// Permissionless Active Breach Trap: anyone who steals/uses the planted decoy Ed25519 key
+    /// triggers this trap — verifying the real decoy signature on-chain, immediately revoking
+    /// any live Ed25519 hot session on `sub_id`, and locking funds safely behind Master ML-DSA-65.
+    pub fn trigger_honeypot_trap(
+        env: Env,
+        sub_id: u64,
+        attacker_tag: String,
+        decoy_sig: BytesN<64>,
+    ) -> Result<HoneypotConfig, VaultError> {
+        bump_instance(&env);
+        let _ = read_sub_account(&env, sub_id)?;
+        let mut hp = read_honeypot(&env, sub_id).ok_or(VaultError::HoneypotNotArmed)?;
+
+        let payload = build_honeypot_trap_payload(&env, sub_id, &attacker_tag);
+        env.crypto().ed25519_verify(&hp.decoy_pk, &payload, &decoy_sig);
+
+        let mut session_killed = false;
+        if let Some(mut session) = read_session(&env, sub_id) {
+            if !session.revoked {
+                session.revoked = true;
+                write_session(&env, sub_id, &session);
+                session_killed = true;
+            }
+        }
+
+        let ledger_seq = env.ledger().sequence();
+        hp.tripped = true;
+        hp.trip_count = hp
+            .trip_count
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        hp.last_tripped_ledger = ledger_seq;
+        hp.last_attacker_tag = attacker_tag.clone();
+        write_honeypot(&env, sub_id, &hp);
+
+        HoneypotBreachTrapped {
+            sub_id,
+            attacker_tag,
+            session_killed,
+            trip_count: hp.trip_count,
+            ledger_sequence: ledger_seq,
+        }
+        .publish(&env);
+        Ok(hp)
+    }
+
+    pub fn get_honeypot(env: Env, sub_id: u64) -> Option<HoneypotConfig> {
+        read_honeypot(&env, sub_id)
+    }
+
+    pub fn preview_arm_honeypot_msg(
+        env: Env,
+        sub_id: u64,
+        decoy_pk: BytesN<32>,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_arm_honeypot_payload(&env, sub_id, &decoy_pk, nonce, deadline)
+    }
+
+    pub fn preview_honeypot_trap_msg(env: Env, sub_id: u64, attacker_tag: String) -> Bytes {
+        build_honeypot_trap_payload(&env, sub_id, &attacker_tag)
+    }
+
+    // -------------------------------------------------------------------------
+    // v3.0 — 1,024x+ Grover-Safe Post-Quantum Merkle Clearing
+    // -------------------------------------------------------------------------
+
+    /// Commits a SHA-256 Merkle Root authorizing up to 2^20 (1,048,576) payouts under ONE
+    /// single 3,309-byte ML-DSA-65 signature (3.23 B/recipient for 1,024 payouts).
+    pub fn commit_pq_merkle_batch(
+        env: Env,
+        from_sub_id: u64,
+        token: Address,
+        merkle_root: BytesN<32>,
+        total_amount: i128,
+        leaf_count: u32,
+        expires_at: u64,
+        nonce: u64,
+        deadline: u64,
+        pq_sig: BytesN<3309>,
+    ) -> Result<u64, VaultError> {
+        bump_instance(&env);
+        let now = env.ledger().timestamp();
+        if now > deadline {
+            return Err(VaultError::SignatureExpired);
+        }
+        if total_amount <= 0
+            || leaf_count == 0
+            || leaf_count > (1u32 << MAX_MERKLE_DEPTH)
+            || expires_at <= now
+        {
+            return Err(VaultError::InvalidMerkleConfig);
+        }
+
+        let mut sub = read_sub_account(&env, from_sub_id)?;
+        if sub.frozen {
+            return Err(VaultError::SubAccountFrozen);
+        }
+        if nonce != sub.nonce {
+            return Err(VaultError::InvalidNonce);
+        }
+
+        let payload = build_merkle_batch_payload(
+            &env,
+            from_sub_id,
+            &token,
+            &merkle_root,
+            total_amount,
+            leaf_count,
+            expires_at,
+            nonce,
+            deadline,
+        );
+        verify_ml_dsa_65(&env, &sub.pq_pk, &payload, &pq_sig);
+
+        let from_bal = read_sub_balance(&env, from_sub_id, &token);
+        if total_amount > from_bal {
+            return Err(VaultError::InsufficientBalance);
+        }
+        check_and_record_token_spend(&env, from_sub_id, &token, total_amount)?;
+
+        let new_from_bal = from_bal
+            .checked_sub(total_amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_balance(&env, from_sub_id, &token, new_from_bal);
+
+        let batch_id = env
+            .storage()
+            .instance()
+            .get::<_, u64>(&DataKey::MerkleBatchCount)
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::MerkleBatchCount, &batch_id);
+
+        let batch = MerkleBatch {
+            batch_id,
+            from_sub_id,
+            token: token.clone(),
+            merkle_root: merkle_root.clone(),
+            total_amount,
+            remaining_amount: total_amount,
+            leaf_count,
+            claimed_count: 0,
+            expires_at,
+            reclaimed: false,
+        };
+        write_merkle_batch(&env, &batch);
+
+        sub.nonce = sub
+            .nonce
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_sub_account(&env, &sub);
+        increment_instance_counter(&env, &DataKey::TotalPqVerifications)?;
+
+        MerkleBatchCommitted {
+            batch_id,
+            from_sub_id,
+            token,
+            merkle_root,
+            total_amount,
+            leaf_count,
+            expires_at,
+        }
+        .publish(&env);
+        Ok(batch_id)
+    }
+
+    /// Permissionless Grover-Safe Hash-Only Claim: settles any recipient leaf using a domain-separated
+    /// SHA-256 Merkle proof (128-bit quantum security, zero additional ML-DSA-65 signatures needed)
+    /// protected by a bit-packed u128 claimed bitmap and exact outbound custody-delta solvency check.
+    pub fn claim_pq_merkle_leaf(
+        env: Env,
+        batch_id: u64,
+        leaf_index: u32,
+        recipient: MuxedAddress,
+        amount: i128,
+        proof: Vec<BytesN<32>>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if amount <= 0 {
+            return Err(VaultError::InvalidAmount);
+        }
+        let vault_addr = env.current_contract_address();
+        if recipient.address() == vault_addr {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+        let mut batch = read_merkle_batch(&env, batch_id)?;
+        if batch.reclaimed || env.ledger().timestamp() > batch.expires_at {
+            return Err(VaultError::MerkleBatchExpired);
+        }
+        if leaf_index >= batch.leaf_count || proof.len() > MAX_MERKLE_DEPTH {
+            return Err(VaultError::InvalidMerkleProof);
+        }
+        if is_leaf_claimed(&env, batch_id, leaf_index) {
+            return Err(VaultError::MerkleLeafAlreadyClaimed);
+        }
+        if amount > batch.remaining_amount {
+            return Err(VaultError::InsufficientBalance);
+        }
+
+        let leaf_hash = compute_merkle_leaf_hash(&env, batch_id, leaf_index, &recipient, amount);
+        if !verify_merkle_proof(&env, &leaf_hash, leaf_index, &proof, &batch.merkle_root) {
+            return Err(VaultError::InvalidMerkleProof);
+        }
+
+        let new_remaining = batch
+            .remaining_amount
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        let new_total = read_total_accounted(&env, &batch.token)
+            .checked_sub(amount)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+
+        mark_leaf_claimed(&env, batch_id, leaf_index);
+        batch.remaining_amount = new_remaining;
+        batch.claimed_count = batch
+            .claimed_count
+            .checked_add(1)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        write_merkle_batch(&env, &batch);
+        write_total_accounted(&env, &batch.token, new_total);
+
+        let tc = token::Client::new(&env, &batch.token);
+        let bal_before = tc.balance(&vault_addr);
+        tc.transfer(&vault_addr, &recipient, &amount);
+        let bal_after = tc.balance(&vault_addr);
+        let delta = bal_before
+            .checked_sub(bal_after)
+            .ok_or(VaultError::ArithmeticOverflow)?;
+        if delta != amount || bal_after < new_total {
+            return Err(VaultError::CustodyDeltaMismatch);
+        }
+
+        MerkleLeafClaimed {
+            batch_id,
+            leaf_index,
+            recipient: recipient.address(),
+            amount,
+            remaining_amount: new_remaining,
+        }
+        .publish(&env);
+        Ok(new_remaining)
+    }
+
+    /// Permissionlessly returns unclaimed escrow to `batch.from_sub_id` after `expires_at`.
+    pub fn reclaim_expired_merkle_batch(env: Env, batch_id: u64) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        let mut batch = read_merkle_batch(&env, batch_id)?;
+        if batch.reclaimed {
+            return Err(VaultError::MerkleBatchExpired);
+        }
+        if env.ledger().timestamp() <= batch.expires_at {
+            return Err(VaultError::MerkleBatchNotExpired);
+        }
+
+        let reclaim_amt = batch.remaining_amount;
+        batch.remaining_amount = 0;
+        batch.reclaimed = true;
+        write_merkle_batch(&env, &batch);
+
+        if reclaim_amt > 0 {
+            let prev = read_sub_balance(&env, batch.from_sub_id, &batch.token);
+            let next = prev
+                .checked_add(reclaim_amt)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            write_sub_balance(&env, batch.from_sub_id, &batch.token, next);
+        }
+
+        MerkleBatchReclaimed {
+            batch_id,
+            from_sub_id: batch.from_sub_id,
+            reclaimed_amount: reclaim_amt,
+        }
+        .publish(&env);
+        Ok(reclaim_amt)
+    }
+
+    pub fn get_merkle_batch(env: Env, batch_id: u64) -> Result<MerkleBatch, VaultError> {
+        read_merkle_batch(&env, batch_id)
+    }
+
+    pub fn is_merkle_leaf_claimed(env: Env, batch_id: u64, leaf_index: u32) -> bool {
+        is_leaf_claimed(&env, batch_id, leaf_index)
+    }
+
+    pub fn preview_merkle_batch_msg(
+        env: Env,
+        from_sub_id: u64,
+        token: Address,
+        merkle_root: BytesN<32>,
+        total_amount: i128,
+        leaf_count: u32,
+        expires_at: u64,
+        nonce: u64,
+        deadline: u64,
+    ) -> Bytes {
+        build_merkle_batch_payload(
+            &env,
+            from_sub_id,
+            &token,
+            &merkle_root,
+            total_amount,
+            leaf_count,
+            expires_at,
+            nonce,
+            deadline,
+        )
+    }
+
+    pub fn preview_merkle_leaf_hash(
+        env: Env,
+        batch_id: u64,
+        leaf_index: u32,
+        recipient: MuxedAddress,
+        amount: i128,
+    ) -> BytesN<32> {
+        compute_merkle_leaf_hash(&env, batch_id, leaf_index, &recipient, amount)
     }
 }
 

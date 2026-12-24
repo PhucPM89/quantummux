@@ -1,57 +1,59 @@
-# QuantumMux — Post-Quantum Custody, Proven on Stellar
+# QuantumMux v3.0 — Here Is Our Live Private Key. Try To Steal The Vault.
 
-**Live App (Zero Wallet Required):** https://quantummux.vercel.app  
-**Source Code (MIT):** https://github.com/PhucPM89/quantummux  
-**Stellar Protocol 30 Contract (`QuantumMux`):** https://stellar.expert/explorer/testnet/contract/CAXJOXPTUMTCT7MKHVRVKX2L4EAEO6T3W2FG2IT3BNDNIJX47FT6APFE  
-**Standalone Smart Account (`PqAccount`):** https://stellar.expert/explorer/testnet/contract/CCKAL4JDNB4KFAWUNHWT6JFMXIYTWDGLMCO45TJKLKVBYKVUOVYED7IL
+**Self-Defending Post-Quantum Protocol for Stellar Protocol 30 ("Bell"): Live Published-Key Breach Honeypot · Zero-Oracle NUMS Proof-of-Shor Circuit Breaker · Stellar Mainnet Day-0 `G...` Exposure X-Ray · `1,024×` Grover-Safe PQ Merkle Clearing (`3.23 B/recipient`) · `2⁶⁴` CAP-84 `W...` Omnibus Vault · Open-Source Watchtower Daemon.**
 
----
-
-## Why QuantumMux Exists
-
-If a cryptographically relevant quantum computer cracks one Ed25519 key, a classic Stellar treasury drains to **0 XLM in a single 5-second ledger**.
-
-Upgrading to post-quantum smart accounts normally requires deploying and funding a separate contract for every user — `$O(N)` contract bloat, rent deposits, and migration friction.
-
-**QuantumMux solves this in `$O(1)`:** one shared **52 KB Soroban omnibus vault** unites **CAP-84 muxed contract `W...` addresses** with **CAP-87 native NIST FIPS-204 `ML-DSA-65` verification** so up to `2^64` institutional or self-sovereign sub-accounts get post-quantum security with **$0 per-user contract deploy cost**.
+Built natively on **Stellar Protocol 30 ("Bell")** (`soroban-sdk 30.0.0`, `stellar-cli 30.1.0`, `@stellar/stellar-sdk`).
 
 ---
 
-## Try It Live in 60 Seconds (No Wallet, No Testnet Faucet Needed)
+## Live Links & On-Chain Proof (Zero Wallet Required)
 
-1. **Break It in the Attack Lab** — Open https://quantummux.vercel.app → click **Fire 4 live attacks on Testnet**.  
-   - **Check #0 (Control):** `audit_solvency()` → **`accepted`** (proves the contract & RPC are live).  
-   - **Attacks #1–#4:** Stolen revoked Ed25519 replay (`Error(Contract, #21)`), Forged 3,309-byte ML-DSA-65 signature (`Error(Crypto, InvalidInput)`), Rogue guardian takeover (`Error(Contract, #28)`), Ghost sub-ID spoof (`Error(Contract, #3)`) → **4 / 4 refused live on Protocol 30 Testnet**.
-2. **Mint Your Own Live `W...` Vault** — Click **Mint Vault** → generate a real NIST FIPS-204 `ML-DSA-65` keypair (`1,952 B` pk) inside your browser → sign proof-of-possession locally → broadcast a real gasless Testnet registration + 1 XLM drip with a live Stellar Expert hash.
-3. **Verify Independently From Terminal (Zero Keys Required):**
-   ```bash
-   git clone https://github.com/PhucPM89/quantummux.git
-   cd quantummux/scripts && npm ci && node verify-live-testnet.mjs
-   ```
-
----
-
-## Architecture Highlights
-
-- **Zero-Deploy `2^64` Isolation (`CAP-84`):** Managed institutional sub-accounts (`[1 .. 2^63-1]`) and permissionless self-derived bit-63 vaults (`[2^63 .. 2^64-1]`) share one audited contract with exact on-chain solvency reconciliation (`unattributed = 0 XLM`).
-- **Native Lattice Cryptography (`CAP-87`):** Verifies 1,952-byte `ML-DSA-65` keys and 3,309-byte signatures natively in Stellar Protocol 30 host functions (`~0.00218–0.00308 XLM` resource fee).
-- **Scoped Hot Sessions + 1-TX Kill Switch:** Daily transfers run at full Ed25519 speed under strict per-tx and lifetime caps. If Ed25519 breaks, one Master `ML-DSA-65` transaction (`revoke_session_pq`) permanently burns the compromised hot key.
-- **2-of-3 Post-Quantum Guardian Recovery:** Enforces a 3,600-second on-chain timelock so the vault owner can veto any hostile rotation.
-- **Standalone `PqAccount` (`__check_auth`):** Hybrid Ed25519 + ML-DSA-65 Soroban custom smart account live alongside the omnibus vault.
+- **Live Web App (Mainnet Day-0 X-Ray + Live Published-Key Honeypot + 1,024× Merkle Claimer):** https://quantummux.vercel.app
+- **Demo Video (1080p Live Walkthrough):** <NEW_QMUX_V3_YT_URL>
+- **Source Code (MIT, 19/19 Rust tests):** https://github.com/PhucPM89/quantummux
+- **`QuantumMux v3.0` Contract (`69,592 B` WASM · 63 exported fns):** https://stellar.expert/explorer/testnet/contract/CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7
+- **`PqAccount` Smart Account (`10,362 B` WASM · `HybridEd25519AndPq`):** https://stellar.expert/explorer/testnet/contract/CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE
+- **Zero-Backdoor NUMS Proof-of-Shor Canary (`10.00 XLM` live white-hat bounty):** `GB5HTO2W3ZKLV5GMVY7DIHFWWZN3IQDSFV7SGWKZFWBLYQVNRVVHKLHR` · Bounty TX: https://stellar.expert/explorer/testnet/tx/0ef55a55ea784d6b89ea9a9eecd0390a7c804e3010cb8dea622ec82ab4996e13
+- **Live Published-Key Honeypot Trap TX (`#9999` auto-kills hot session on-chain):** https://stellar.expert/explorer/testnet/tx/29188888443ca40d238d89e3633c62c309c34211eb65535e20bf7151423f9782
+- **1,024-Recipient Grover-Safe PQ Merkle Batch Commit (`1` ML-DSA-65 sig = `3.23 B/recipient`):** https://stellar.expert/explorer/testnet/tx/03e61173a99a761477c3eaca527fdd50b4fdec4c4a19d0f7869770a02c2fd0b3
+- **Hash-Only Leaf `#0` Claim (`0` ML-DSA-65 sigs · `320 B` SHA-256 proof):** https://stellar.expert/explorer/testnet/tx/43b15f0584f6a9516719ee2f75fe0dc82f0c8cec74373aa5351808918931f6a8
+- **Live `PqAccount::__check_auth` (Hybrid Ed25519 + ML-DSA-65 → `W...`):** https://stellar.expert/explorer/testnet/tx/f255f72dd874b364739f5b5592bec26023b10e29fdef79cc2b05e1a3ca1e4242
 
 ---
 
-## Verification Summary
+## Why QuantumMux v3.0 Exists
 
-| Proof Layer | Result |
-|---|---|
-| Adversarial Rust Suite (`cargo test`) | **14 / 14 PASS** (`quantum_mux` 12/12 + `pq_account` 2/2) |
-| Independent Live Testnet Audit (`verify-live-testnet.mjs`) | **12 / 12 TXs confirmed · 100% exact solvency** |
-| Live Browser Attack Lab | **1 / 1 Control accepted · 4 / 4 Attacks refused** |
+1. **Every Stellar `G...` Address Is Born Quantum-Exposed (Day 0):**
+   Unlike Bitcoin (`P2PKH`) or Ethereum (`Keccak-256`), Stellar SEP-23 `G...` addresses encode the **raw 32-byte Ed25519 public key directly**. Even cold treasuries that have never sent a transaction — including **4.04 billion XLM in SDF's own Mainnet Enterprise Fund** — expose their raw Ed25519 public keys on Mainnet right now.
+2. **Real Hacks Happen TODAY (Stolen Hot Keys), Not Just 2035:**
+   Pure cold ML-DSA-65 vaults kill operational speed; classic Ed25519 hot wallets lose 100% in 5 seconds when a server secret leaks. QuantumMux v3.0 introduces **Active Breach Honeypot Tripwires** (try stealing our intentionally published live secret key `S...` on Vault `#9999` right on our homepage!) plus a **Zero-Oracle Nothing-Up-My-Sleeve (NUMS) Proof-of-Shor Global Circuit Breaker** whose private key no human on Earth knows (`8 * hash_to_curve("QuantumMux:NUMS:ProofOfShorCanary:StellarProtocol30:v1" || 3)`).
+3. **Shattering the `3,309-Byte` NIST ML-DSA-65 Bandwidth Wall (`1,024×` Compression):**
+   Paying 1,024 recipients with individual ML-DSA-65 signatures requires `3.39 MB` of signatures. QuantumMux v3.0 commits a domain-separated (`0x00`/`0x01`) SHA-256 Merkle root under **ONE ML-DSA-65 signature (`3.23 B/recipient`)**, allowing all 1,024 zero-reserve CAP-84 `W...` recipients to claim permissionlessly using **pure 128-bit Grover-safe SHA-256 proofs (`320 B`)** protected by a bit-packed `u128` bitmap (`128` claims per storage slot).
 
 ---
 
-## Honest Limits
+## Independent Zero-Key Verification (30 Seconds)
 
-- **Testnet Protocol 30 today:** Live on Stellar Protocol 30 ("Bell") Testnet where CAP-84 and CAP-87 are active; mainnet deployment follows Protocol 30 activation on Stellar Public.
-- **Gasless browser relayer scope:** The browser Testnet relayer funds small evaluation drips (`1 XLM`) so judges can test with zero friction; production deployments submit directly from user/institutional fee-bump signers.
+```bash
+git clone https://github.com/PhucPM89/quantummux.git
+cd quantummux
+
+# 19/19 Rust unit & adversarial security tests (0 warnings)
+cargo test
+
+# Independent zero-backdoor math proof for NUMS Curve25519 Q-Day Canary
+cd scripts && npm install && node verify-nums-canary.mjs
+
+# Independent live Stellar Protocol 30 Testnet audit (0 keys, 0 stroops drift)
+node verify-live-testnet.mjs
+
+# Open-source Zero-Key Watchtower Daemon (solvency + Q-Day + honeypot + recovery veto)
+cd ../watchtower && npm install && node quantummux-watchtower.mjs --once
+```
+
+---
+
+## Honest Boundaries
+
+- **Mainnet Read / Testnet Write:** Mainnet Day-0 `G...` Exposure X-Ray and Live SVG Badges (`/api/quantum-badge/[address]`) query **Stellar Public Mainnet** live today (`horizon.stellar.org` + `mainnet.sorobanrpc.com`). `QuantumMux v3.0` and `PqAccount` run on **Stellar Protocol 30 Testnet** so judges can fire live honeypot attacks, claim Merkle leaves, and mint vaults at zero Mainnet cost.
+- **L1 Fee-Payer Envelope:** Stellar Protocol 30 natively verifies `ML-DSA-65` inside Soroban (`CAP-87`) while outer L1 envelopes still use an Ed25519 fee-payer; QuantumMux enforces post-quantum authorization at the custody & `__check_auth` layer so a compromised fee-payer can never move funds.

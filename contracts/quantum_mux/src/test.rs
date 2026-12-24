@@ -663,3 +663,215 @@ fn test_v22_rotate_pq_key_forged_new_key_pop_panics() {
     // QM-CRIT-3: Forged PoP on replacement key MUST panic so sub-account can never be bricked!
     client.rotate_pq_key(&7003, &rogue_pk, &forged_pop, &0, &deadline, &sign_pq(&env, &owner_sk, &rot_msg));
 }
+
+#[test]
+#[should_panic]
+fn test_v30_nums_qday_canary_rejects_forged_sig() {
+    let (env, _vault_id, client, _admin_sk, xlm, _usdc, _depositor) = setup_env();
+    let whitehat = Address::generate(&env);
+    let forged_sig = BytesN::from_array(&env, &[0x42u8; 64]);
+    let status = client.get_qday_status(&xlm);
+    assert_eq!(status.canary_pk.to_array(), NUMS_QDAY_CANARY_PK);
+    assert!(!status.qday_active);
+    client.prove_ed25519_broken(&xlm, &whitehat, &forged_sig);
+}
+
+#[test]
+fn test_v30_proof_of_shor_global_circuit_breaker_pays_bounty_and_kills_all_ed25519_sessions() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (ed_pk, ed_sk) = gen_ed_keypair(&env, [77u8; 32]);
+    let (canary_pk, canary_sk) = gen_ed_keypair(&env, [88u8; 32]);
+    let deadline = 1_800_003_600u64;
+    let expiry = 1_800_010_000u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 8001, "QDay Treasury", &owner_pk, &owner_sk, 0, deadline);
+    client.deposit_muxed(&depositor, &MuxedAddress::new(vault_id, 8001), &xlm, &500_000_000);
+    client.fund_qday_bounty(&depositor, &xlm, &100_000_000);
+    assert!(client.audit_solvency(&xlm).is_solvent);
+    assert_eq!(client.audit_solvency(&xlm).total_accounted, 600_000_000);
+
+    // Authorize an active Ed25519 hot session
+    let a1 = client.preview_auth_session_msg(&8001, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline);
+    client.authorize_session_pq(&8001, &ed_pk, &xlm, &50_000_000, &100_000_000, &expiry, &0, &deadline, &sign_pq(&env, &owner_sk, &a1));
+
+    // Simulate Q-Day ECDLP break against canary_pk in test-only mode
+    client.set_test_canary_pk(&canary_pk);
+    let whitehat = Address::generate(&env);
+    let qday_msg = client.preview_qday_proof_msg(&whitehat);
+    let shor_sig = sign_ed(&env, &canary_sk, &qday_msg);
+    let paid = client.prove_ed25519_broken(&xlm, &whitehat, &shor_sig);
+    assert_eq!(paid, 100_000_000);
+
+    let status = client.get_qday_status(&xlm);
+    assert!(status.qday_active);
+    assert_eq!(status.bounty_balance, 0);
+
+    // Second Q-Day trigger refused
+    assert_eq!(
+        client.try_prove_ed25519_broken(&xlm, &whitehat, &shor_sig),
+        Err(Ok(VaultError::QDayAlreadyTriggered))
+    );
+
+    // ALL Ed25519 session spends & new authorizations are globally killed!
+    let dest: MuxedAddress = Address::generate(&env).into();
+    let sp_msg = client.preview_session_spend_msg(&8001, &xlm, &dest, &10_000_000, &1, &0, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&8001, &xlm, &dest, &10_000_000, &0, &deadline, &sign_ed(&env, &ed_sk, &sp_msg)),
+        Err(Ok(VaultError::GlobalQDayActive))
+    );
+    let a2 = client.preview_auth_session_msg(&8001, &ed_pk, &xlm, &10_000_000, &20_000_000, &expiry, &1, &deadline);
+    assert_eq!(
+        client.try_authorize_session_pq(&8001, &ed_pk, &xlm, &10_000_000, &20_000_000, &expiry, &1, &deadline, &sign_pq(&env, &owner_sk, &a2)),
+        Err(Ok(VaultError::GlobalQDayActive))
+    );
+
+    // Native CAP-87 ML-DSA-65 withdrawals continue working seamlessly during Q-Day!
+    let w_msg = client.preview_withdraw_message(&8001, &xlm, &dest, &50_000_000, &1, &deadline);
+    client.withdraw_pq(&8001, &xlm, &dest, &50_000_000, &1, &deadline, &sign_pq(&env, &owner_sk, &w_msg));
+    let sol = client.audit_solvency(&xlm);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, sol.total_accounted);
+    assert_eq!(sol.live_balance, 450_000_000);
+}
+
+#[test]
+fn test_v30_published_key_honeypot_trap_kills_hot_session_and_preserves_funds() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (hot_pk, hot_sk) = gen_ed_keypair(&env, [61u8; 32]);
+    let (decoy_pk, decoy_sk) = gen_ed_keypair(&env, [62u8; 32]);
+    let deadline = 1_800_003_600u64;
+    let expiry = 1_800_010_000u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 9999, "Honeypot Vault", &owner_pk, &owner_sk, 0, deadline);
+    client.deposit_muxed(&depositor, &MuxedAddress::new(vault_id, 9999), &xlm, &250_000_000);
+
+    // Authorize hot session + arm published decoy honeypot key
+    let a1 = client.preview_auth_session_msg(&9999, &hot_pk, &xlm, &20_000_000, &50_000_000, &expiry, &0, &deadline);
+    client.authorize_session_pq(&9999, &hot_pk, &xlm, &20_000_000, &50_000_000, &expiry, &0, &deadline, &sign_pq(&env, &owner_sk, &a1));
+    let arm_msg = client.preview_arm_honeypot_msg(&9999, &decoy_pk, &1, &deadline);
+    client.arm_honeypot_pq(&9999, &decoy_pk, &1, &deadline, &sign_pq(&env, &owner_sk, &arm_msg));
+
+    // Hacker steals/uses published decoy secret key -> TRAPPED ON-CHAIN!
+    let tag = soroban_sdk::String::from_str(&env, "judge-live-heist");
+    let trap_msg = client.preview_honeypot_trap_msg(&9999, &tag);
+    let hp = client.trigger_honeypot_trap(&9999, &tag, &sign_ed(&env, &decoy_sk, &trap_msg));
+    assert!(hp.tripped);
+    assert_eq!(hp.trip_count, 1);
+
+    // Active hot Ed25519 session was automatically killed by the honeypot trap!
+    let dest: MuxedAddress = Address::generate(&env).into();
+    let sp_msg = client.preview_session_spend_msg(&9999, &xlm, &dest, &5_000_000, &1, &0, &deadline);
+    assert_eq!(
+        client.try_spend_session_ed25519(&9999, &xlm, &dest, &5_000_000, &0, &deadline, &sign_ed(&env, &hot_sk, &sp_msg)),
+        Err(Ok(VaultError::SessionRevoked))
+    );
+
+    // 100% of vault funds remain untouched & spendable ONLY by Master ML-DSA-65!
+    assert_eq!(client.get_sub_balance(&9999, &xlm), 250_000_000);
+    let w_msg = client.preview_withdraw_message(&9999, &xlm, &dest, &25_000_000, &2, &deadline);
+    client.withdraw_pq(&9999, &xlm, &dest, &25_000_000, &2, &deadline, &sign_pq(&env, &owner_sk, &w_msg));
+    assert_eq!(client.get_sub_balance(&9999, &xlm), 225_000_000);
+}
+
+#[test]
+#[should_panic]
+fn test_v30_honeypot_trap_rejects_forged_decoy_sig() {
+    let (env, _vault_id, client, admin_sk, _xlm, _usdc, _depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let (decoy_pk, _decoy_sk) = gen_ed_keypair(&env, [63u8; 32]);
+    let deadline = 1_800_003_600u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 9998, "Honeypot Forgery", &owner_pk, &owner_sk, 0, deadline);
+    let arm_msg = client.preview_arm_honeypot_msg(&9998, &decoy_pk, &0, &deadline);
+    client.arm_honeypot_pq(&9998, &decoy_pk, &0, &deadline, &sign_pq(&env, &owner_sk, &arm_msg));
+
+    let tag = soroban_sdk::String::from_str(&env, "forger");
+    let fake_sig = BytesN::from_array(&env, &[0x11u8; 64]);
+    client.trigger_honeypot_trap(&9998, &tag, &fake_sig);
+}
+
+#[test]
+fn test_v30_merkle_pq_clearing_claim_double_claim_tamper_and_expiry_reclaim() {
+    let (env, vault_id, client, admin_sk, xlm, _usdc, depositor) = setup_env();
+    let (owner_pk, owner_sk) = gen_pq_keypair(&env);
+    let deadline = 1_800_003_600u64;
+    let batch_expiry = 1_800_005_000u64;
+
+    register_managed_helper(&env, &client, &admin_sk, 8100, "Payroll Treasury", &owner_pk, &owner_sk, 0, deadline);
+    client.deposit_muxed(&depositor, &MuxedAddress::new(vault_id, 8100), &xlm, &400_000_000);
+
+    // Build a 4-leaf domain-separated SHA-256 Merkle tree (same 0x00/0x01 math scales to 1,024+ leaves)
+    let r0: MuxedAddress = Address::generate(&env).into();
+    let r1: MuxedAddress = Address::generate(&env).into();
+    let r2: MuxedAddress = Address::generate(&env).into();
+    let r3: MuxedAddress = Address::generate(&env).into();
+    let l0 = client.preview_merkle_leaf_hash(&1, &0, &r0, &25_000_000);
+    let l1 = client.preview_merkle_leaf_hash(&1, &1, &r1, &25_000_000);
+    let l2 = client.preview_merkle_leaf_hash(&1, &2, &r2, &25_000_000);
+    let l3 = client.preview_merkle_leaf_hash(&1, &3, &r3, &25_000_000);
+
+    let hash_pair = |a: &BytesN<32>, b: &BytesN<32>| -> BytesN<32> {
+        let mut n = soroban_sdk::Bytes::new(&env);
+        n.push_back(0x01);
+        n.extend_from_slice(&a.to_array());
+        n.extend_from_slice(&b.to_array());
+        env.crypto().sha256(&n).into()
+    };
+    let n01 = hash_pair(&l0, &l1);
+    let n23 = hash_pair(&l2, &l3);
+    let root = hash_pair(&n01, &n23);
+
+    // Commit entire batch with ONE single ML-DSA-65 signature!
+    let c_msg = client.preview_merkle_batch_msg(&8100, &xlm, &root, &100_000_000, &4, &batch_expiry, &0, &deadline);
+    let batch_id = client.commit_pq_merkle_batch(&8100, &xlm, &root, &100_000_000, &4, &batch_expiry, &0, &deadline, &sign_pq(&env, &owner_sk, &c_msg));
+    assert_eq!(batch_id, 1);
+    assert_eq!(client.get_sub_balance(&8100, &xlm), 300_000_000);
+    assert!(client.audit_solvency(&xlm).is_solvent);
+
+    // Leaf #1 claims permissionlessly with pure Grover-safe SHA-256 proof (ZERO ML-DSA-65 sig!)
+    let mut proof1 = soroban_sdk::Vec::new(&env);
+    proof1.push_back(l0.clone());
+    proof1.push_back(n23.clone());
+    let rem = client.claim_pq_merkle_leaf(&1, &1, &r1, &25_000_000, &proof1);
+    assert_eq!(rem, 75_000_000);
+    assert!(client.is_merkle_leaf_claimed(&1, &1));
+    assert!(!client.is_merkle_leaf_claimed(&1, &0));
+
+    // Double-claim on leaf #1 MUST be refused by u128 bitmap!
+    assert_eq!(
+        client.try_claim_pq_merkle_leaf(&1, &1, &r1, &25_000_000, &proof1),
+        Err(Ok(VaultError::MerkleLeafAlreadyClaimed))
+    );
+
+    // Tampered amount on leaf #0 MUST be refused!
+    let mut proof0 = soroban_sdk::Vec::new(&env);
+    proof0.push_back(l1.clone());
+    proof0.push_back(n23.clone());
+    assert_eq!(
+        client.try_claim_pq_merkle_leaf(&1, &0, &r0, &25_000_001, &proof0),
+        Err(Ok(VaultError::InvalidMerkleProof))
+    );
+
+    // Reclaim before expiry MUST be refused!
+    assert_eq!(
+        client.try_reclaim_expired_merkle_batch(&1),
+        Err(Ok(VaultError::MerkleBatchNotExpired))
+    );
+
+    // Advance ledger past batch_expiry -> reclaim returns exact 75_000_000 to treasury, 0 drift!
+    env.ledger().with_mut(|li| {
+        li.timestamp = batch_expiry + 10;
+    });
+    let reclaimed = client.reclaim_expired_merkle_batch(&1);
+    assert_eq!(reclaimed, 75_000_000);
+    assert_eq!(client.get_sub_balance(&8100, &xlm), 375_000_000);
+    assert_eq!(client.try_reclaim_expired_merkle_batch(&1), Err(Ok(VaultError::MerkleBatchExpired)));
+    assert_eq!(client.try_claim_pq_merkle_leaf(&1, &0, &r0, &25_000_000, &proof0), Err(Ok(VaultError::MerkleBatchExpired)));
+
+    let sol = client.audit_solvency(&xlm);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, sol.total_accounted);
+    assert_eq!(sol.live_balance, 375_000_000);
+}

@@ -173,7 +173,35 @@ export async function POST() {
         ],
         "Cross-account ghost sub-ID spoofing",
         "Attacker targets an unregistered W... sub-account partition attempting unauthorized withdrawal.",
-        "Error(Contract, #2) SubAccountNotFound"
+        "Error(Contract, #3) SubAccountNotFound"
+      ),
+      probeAttack(
+        account,
+        qmux,
+        "prove_ed25519_broken",
+        [
+          Address.fromString(xlm).toScVal(),
+          Address.fromString(target).toScVal(),
+          xdr.ScVal.scvBytes(fakeEdSig),
+        ],
+        "Forged Proof-of-Shor vs NUMS Q-Day Canary",
+        "Attacker tries to hijack the 10 XLM Shor bounty & false-trigger Global Q-Day without breaking Curve25519.",
+        "Error(Crypto, InvalidInput) Ed25519 Host Trap"
+      ),
+      probeAttack(
+        account,
+        qmux,
+        "claim_pq_merkle_leaf",
+        [
+          nativeToScVal(1n, { type: "u64" }),
+          nativeToScVal(0, { type: "u32" }),
+          Address.fromString(target).toScVal(),
+          nativeToScVal(100_000n, { type: "i128" }),
+          xdr.ScVal.scvVec([]),
+        ],
+        "Double-claim replay on 1,024-leaf Merkle bitmap",
+        "Attacker replays already-claimed Leaf #0 of Batch #1 attempting to drain the PQ payroll escrow twice.",
+        "Error(Contract, #38) MerkleLeafAlreadyClaimed"
       ),
     ]);
 

@@ -17,8 +17,11 @@ import { VaultAuditorTab, type LiveStatePayload } from "@/components/VaultAudito
 import { PqSignerLabTab } from "@/components/PqSignerLabTab";
 import type { Session1001State } from "@/components/QuantumBreachTab";
 import { PqAccountHubTab, type PqAccountLiveState } from "@/components/PqAccountHubTab";
+import HoneypotArenaView from "@/components/HoneypotArenaView";
+import MainnetXRayView from "@/components/MainnetXRayView";
+import MerkleClearingView from "@/components/MerkleClearingView";
 
-type ViewId = "overview" | "lab" | "mint" | "solvency" | "account";
+type ViewId = "overview" | "xray" | "merkle" | "lab" | "mint" | "solvency";
 
 const FALLBACK_STATE: LiveStatePayload = {
   live: false,
@@ -140,11 +143,12 @@ export default function HomePage() {
   };
 
   const navItems: { id: ViewId; label: string }[] = [
-    { id: "overview", label: "Overview" },
+    { id: "overview", label: "Honeypot & Overview" },
+    { id: "xray", label: "Mainnet X-Ray" },
+    { id: "merkle", label: "1,024× Merkle" },
     { id: "lab", label: "Attack Lab" },
     { id: "mint", label: "Mint Vault" },
-    { id: "solvency", label: "Solvency" },
-    { id: "account", label: "PqAccount" },
+    { id: "solvency", label: "Solvency & PqAccount" },
   ];
 
   const handleCopyCode = () => {
@@ -154,7 +158,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060709] text-white">
+    <div className="min-h-screen overflow-x-clip bg-[#060709] text-white">
       {/* Minimal Editorial Sticky Top Bar */}
       <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#060709]/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
@@ -238,45 +242,56 @@ export default function HomePage() {
           <section className="relative overflow-hidden bg-[#060709] pt-20 pb-16 sm:pt-28 sm:pb-20">
             <HeroRibbon />
             <div className="relative mx-auto max-w-6xl px-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-xs text-slate-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Live on Stellar Protocol 30 Testnet · CAP-84 + CAP-87
+              <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 py-1 text-xs text-rose-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                QuantumMux v3.0 · Live Published-Key Honeypot + Zero-Oracle Proof-of-Shor + 1,024× PQ Clearing
               </div>
 
-              <h1 className="mt-8 max-w-5xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[78px]">
-                Custody,
+              <h1 className="mt-8 max-w-5xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[74px]">
+                Here is our live private key.
                 <br />
-                quantum-proofed on chain.
+                Try to steal the vault.
               </h1>
 
-              <p className="mt-7 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-                One Soroban vault protects <strong className="font-medium text-white">2⁶⁴</strong>{" "}
-                Stellar accounts with native NIST ML-DSA-65 signatures. Zero per-user contract
-                deploy. No wallet needed to test.
+              <p className="mt-7 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+                Unlike Bitcoin or Ethereum, every Stellar <code className="text-white">G...</code> address{" "}
+                <strong className="font-medium text-white">IS</strong> its raw 32-byte Ed25519 public key — exposing{" "}
+                <strong className="font-medium text-rose-300">4.04B XLM</strong> in SDF&apos;s own Mainnet fund from Day 0.
+                QuantumMux v3.0 turns leaked keys into on-chain traps, locks a provably backdoor-free NUMS Proof-of-Shor
+                circuit breaker, and compresses <strong className="font-medium text-emerald-300">1,024 PQ payouts into 1 signature (3.23 B/recipient)</strong>.
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-3.5">
                 <button
-                  onClick={() => navigate("lab", true)}
+                  onClick={() => {
+                    const el = document.getElementById("live-honeypot-arena");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#060709] shadow-xl shadow-white/10 transition hover:bg-slate-100"
                 >
-                  Fire 4 live attacks on Testnet
+                  Attack Live Honeypot #9999
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
-                  onClick={() => navigate("mint")}
+                  onClick={() => navigate("xray")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-6 py-3.5 text-sm font-medium text-rose-100 transition hover:border-rose-300/60 hover:bg-rose-500/20"
+                >
+                  Mainnet Day-0 X-Ray (4.04B XLM)
+                </button>
+                <button
+                  onClick={() => navigate("merkle")}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-6 py-3.5 text-sm font-medium text-white transition hover:border-white/40 hover:bg-white/[0.08]"
                 >
-                  Mint a live W... vault
+                  Claim 1,024× Merkle Leaf
                 </button>
               </div>
 
               {/* 4 Unboxed Hairline Hero Metrics */}
               <div className="mt-20 grid grid-cols-2 gap-8 border-t border-white/15 pt-8 sm:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-400">Latest ledger on Testnet</div>
-                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    {liveState.solvency.ledgerSequence.toLocaleString("en-US")}
+                  <div className="text-xs text-slate-400">PQ signature compression</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-emerald-400 sm:text-3xl">
+                    1,024× <span className="text-sm text-slate-400">(3.23 B/leg)</span>
                   </div>
                 </div>
                 <div>
@@ -286,18 +301,25 @@ export default function HomePage() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">CAP-87 PQ checks live</div>
-                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    {liveState.vaultStats.totalPqVerifications}
+                  <div className="text-xs text-slate-400">Live NUMS Shor bounty</div>
+                  <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-sky-400 sm:text-3xl">
+                    {formatXlm(DEPLOYMENT.numsCanary.bountyStroops)} XLM
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Deploy cost per user</div>
+                  <div className="text-xs text-slate-400">Live Testnet TXs / Rust tests</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    $0
+                    {DEPLOYMENT.transactions.length} / 19 PASS
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* LIVE PUBLISHED-KEY HONEYPOT ARENA + NUMS CANARY DIRECTLY UNDER HERO */}
+          <section id="live-honeypot-arena" className="bg-[#060709] pb-16 pt-2">
+            <div className="mx-auto max-w-6xl px-6">
+              <HoneypotArenaView />
             </div>
           </section>
 
@@ -668,7 +690,7 @@ export default function HomePage() {
                       Inspect live solvency
                     </button>
                     <button
-                      onClick={() => navigate("account")}
+                      onClick={() => navigate("solvency")}
                       className="rounded-xl border border-black/20 px-5 py-3 text-sm font-medium text-[#0b0d11] transition hover:bg-black/5"
                     >
                       View PqAccount
@@ -786,64 +808,66 @@ export default function HomePage() {
       )}
 
       {/* =================================================================== */}
-      {/* VIEW 4: DEDICATED SOLVENCY & CAP-84 AUDITOR                         */}
+      {/* VIEW 2: LIVE MAINNET DAY-0 EXPOSURE X-RAY                           */}
+      {/* =================================================================== */}
+      {view === "xray" && (
+        <div className="bg-[#060709] py-12">
+          <div className="mx-auto max-w-6xl px-6">
+            <MainnetXRayView />
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 3: LIVE 1,024x GROVER-SAFE PQ MERKLE CLEARING                  */}
+      {/* =================================================================== */}
+      {view === "merkle" && (
+        <div className="bg-[#060709] py-12">
+          <div className="mx-auto max-w-6xl px-6">
+            <MerkleClearingView />
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* VIEW 4: DEDICATED SOLVENCY, CAP-84 AUDIT & PQACCOUNT                */}
       {/* =================================================================== */}
       {view === "solvency" && (
         <div>
           <section className="relative overflow-hidden bg-[#060709] pt-14 pb-16 text-white">
             <HeroRibbon />
             <div className="relative mx-auto max-w-6xl px-6">
-              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="mono">
+              <div className="inline-flex max-w-full items-center gap-2 text-xs text-slate-400">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                <span className="mono break-all">
                   {DEPLOYMENT.contracts.quantumMux.contractId}
                 </span>
               </div>
               <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
-                Solvency &amp; CAP-84 Audit
+                Solvency, PqAccount &amp; Watchtower
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
-                Live balance reconciliation across every virtual W... sub-account, SEP-23 decoder,
-                and all finalized Protocol 30 transactions anchored on Stellar Expert.
+                Live balance reconciliation across every virtual W... sub-account, open-source zero-key
+                Watchtower CLI, and standalone <span className="mono text-white">PqAccount::__check_auth</span>.
               </p>
             </div>
           </section>
           <div className="obsidian-to-platinum h-16" />
           <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
-            <div className="mx-auto max-w-6xl px-6">
+            <div className="mx-auto max-w-6xl px-6 space-y-12">
               <VaultAuditorTab state={liveState} />
-            </div>
-          </section>
-          <div className="platinum-to-obsidian h-16" />
-        </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* VIEW 5: DEDICATED PQACCOUNT (__check_auth) VIEW                     */}
-      {/* =================================================================== */}
-      {view === "account" && (
-        <div>
-          <section className="relative overflow-hidden bg-[#060709] pt-14 pb-16 text-white">
-            <HeroRibbon />
-            <div className="relative mx-auto max-w-6xl px-6">
-              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="mono">
-                  {DEPLOYMENT.contracts.pqAccount.contractId}
-                </span>
+              <div className="rounded-2xl border border-zinc-800 bg-[#0b0d12] p-6 text-zinc-100">
+                <div className="text-[11px] font-mono uppercase tracking-widest text-emerald-400">
+                  Open-Source Zero-Key Watchtower Daemon (watchtower/quantummux-watchtower.mjs)
+                </div>
+                <p className="mt-1.5 text-sm text-zinc-400">
+                  Continuously verifies 0-stroop solvency, NUMS Q-Day canary status, #9999 honeypot trips,
+                  1,024-leaf Merkle escrow, and pending 2-of-3 Guardian Recovery veto alerts with zero private keys.
+                </p>
+                <pre className="mt-3 rounded-lg border border-zinc-800 bg-[#060709] p-3.5 font-mono text-xs text-emerald-300 overflow-x-auto">
+                  cd watchtower &amp;&amp; npm install &amp;&amp; node quantummux-watchtower.mjs --once
+                </pre>
               </div>
-              <h1 className="mt-4 text-5xl font-medium tracking-[-0.045em] text-white sm:text-6xl">
-                PqAccount Smart Account
-              </h1>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-300">
-                Standalone Soroban custom account enforcing hybrid Ed25519 + ML-DSA-65 authorization
-                directly inside <span className="mono text-white">__check_auth</span>.
-              </p>
-            </div>
-          </section>
-          <div className="obsidian-to-platinum h-16" />
-          <section className="editorial-platinum pb-20 pt-6 text-[#0b0d11]">
-            <div className="mx-auto max-w-6xl px-6">
               <PqAccountHubTab pqAccount={pqAccount} />
             </div>
           </section>
@@ -856,7 +880,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6">
           <div className="flex items-center gap-2 text-slate-300">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span>QuantumMux v2.3 · Stellar Protocol 30 Testnet</span>
+            <span>QuantumMux v3.0 · Stellar Protocol 30 (Mainnet X-Ray + Testnet Live)</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <a
