@@ -243,7 +243,7 @@ export default function HomePage() {
                 Live on Stellar Protocol 30 Testnet · CAP-84 + CAP-87
               </div>
 
-              <h1 className="mt-8 max-w-4xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[86px]">
+              <h1 className="mt-8 max-w-5xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[78px]">
                 Custody,
                 <br />
                 quantum-proofed on chain.
@@ -260,7 +260,7 @@ export default function HomePage() {
                   onClick={() => navigate("lab", true)}
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-[#060709] shadow-xl shadow-white/10 transition hover:bg-slate-100"
                 >
-                  Fire 3 live attacks on Testnet
+                  Fire 4 live attacks on Testnet
                   <ArrowRight className="h-4 w-4" />
                 </button>
                 <button
