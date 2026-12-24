@@ -50,6 +50,7 @@ const FALLBACK_PQ_ACCOUNT: PqAccountLiveState = {
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("auditor");
+  const [attackTrigger, setAttackTrigger] = useState(0);
   const [liveState, setLiveState] = useState<LiveStatePayload>(FALLBACK_STATE);
   const [session1001, setSession1001] = useState<Session1001State | null>(null);
   const [pqAccount, setPqAccount] = useState<PqAccountLiveState>(FALLBACK_PQ_ACCOUNT);
@@ -136,6 +137,27 @@ export default function HomePage() {
               <strong className="text-white">ML-DSA-65</strong>, paired with scoped Ed25519 operational
               session keys and a 1-transaction post-quantum kill switch.
             </p>
+
+            {/* 5-Second Live Judge Proof Strip (Zero Wallet, Real Stellar Testnet RPC) */}
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={() => {
+                  setActiveTab("breach");
+                  setAttackTrigger((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-rose-500 to-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-rose-500/20 transition hover:brightness-110"
+              >
+                <Flame className="h-4 w-4" />
+                Fire 3 Live Quantum Attacks on Testnet (3s Proof)
+              </button>
+              <button
+                onClick={() => setActiveTab("signer")}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+              >
+                <Cpu className="h-4 w-4" />
+                Mint Live ML-DSA-65 W... Vault in Browser (Gasless · 0 Wallet)
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-col items-end gap-2">
@@ -189,7 +211,7 @@ export default function HomePage() {
       <section>
         {activeTab === "auditor" && <VaultAuditorTab state={liveState} />}
         {activeTab === "signer" && <PqSignerLabTab />}
-        {activeTab === "breach" && <QuantumBreachTab session1001={session1001} />}
+        {activeTab === "breach" && <QuantumBreachTab session1001={session1001} autoRunSignal={attackTrigger} />}
         {activeTab === "account" && <PqAccountHubTab pqAccount={pqAccount} />}
       </section>
 

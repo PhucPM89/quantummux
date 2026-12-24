@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Flame,
@@ -116,7 +116,13 @@ const KILL_SWITCH_TX_URL =
   DEPLOYMENT.transactions.find((t) => t.method === "revoke_session_pq")?.explorerUrl ??
   DEPLOYMENT.contracts.quantumMux.explorerUrl;
 
-export function QuantumBreachTab({ session1001 }: { session1001: Session1001State | null }) {
+export function QuantumBreachTab({
+  session1001,
+  autoRunSignal = 0,
+}: {
+  session1001: Session1001State | null;
+  autoRunSignal?: number;
+}) {
   const [stageIdx, setStageIdx] = useState(3);
   const [attackRunning, setAttackRunning] = useState(false);
   const [liveAttacks, setLiveAttacks] = useState<{
@@ -142,6 +148,12 @@ export function QuantumBreachTab({ session1001 }: { session1001: Session1001Stat
       setAttackRunning(false);
     }
   };
+
+  useEffect(() => {
+    if (autoRunSignal > 0) {
+      void handleFireLiveAttack();
+    }
+  }, [autoRunSignal]);
 
   return (
     <div className="space-y-6">
