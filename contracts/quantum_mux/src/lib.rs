@@ -2999,6 +2999,12 @@ impl QuantumMux {
         }
     }
 
+    /// Lightweight zero-arg read-only Q-Day Canary oracle for `PqAccount::__check_auth`
+    /// and downstream Soroban protocols to autonomously trigger Post-Quantum Lockdown!
+    pub fn is_qday_active(env: Env) -> bool {
+        is_global_qday_active(&env)
+    }
+
     pub fn preview_qday_proof_msg(env: Env, bounty_recipient: Address) -> Bytes {
         build_qday_proof_payload(&env, &bounty_recipient)
     }

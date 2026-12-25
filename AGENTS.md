@@ -31,8 +31,8 @@ This file documents architecture, invariants, and exact verification commands fo
 ## Exact Commands
 
 ```bash
-# 1. Run Rust unit & adversarial security tests (must be 10/10 PASS, 0 warnings)
-cargo test
+# 1. Run Rust unit & adversarial security tests (must be 22/22 PASS, 0 warnings)
+cargo test --workspace
 
 # 2. Build optimized Protocol 30 WASM binaries
 stellar contract build

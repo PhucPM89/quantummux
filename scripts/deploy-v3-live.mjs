@@ -178,10 +178,11 @@ function makeBatchLegsScVal(legs) {
   );
 }
 
-function makePqAuthProofScVal(pqSig, edSig) {
+function makePqAuthProofScVal(pqSig, edSig, passkeySig = null) {
   return xdr.ScVal.scvMap([
     new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("ed25519_signature"), val: edSig ? bytesScVal(edSig) : xdr.ScVal.scvVoid() }),
-    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("pq_signature"), val: bytesScVal(pqSig) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("passkey_p256_sig"), val: passkeySig ? bytesScVal(passkeySig) : xdr.ScVal.scvVoid() }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("pq_signature"), val: pqSig ? bytesScVal(pqSig) : xdr.ScVal.scvVoid() }),
   ]);
 }
 
@@ -589,6 +590,20 @@ async function main() {
     "LIVE PqAccount::__check_auth (Hybrid Ed25519+ML-DSA-65 -> W...)"
   )).info);
 
+  // 11: v3.0 Bind QuantumMux NUMS Q-Day Canary + 65-byte secp256r1 Hardware Passkey to PqAccount!
+  const { publicKey: p256Pub } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const spki = p256Pub.export({ type: "spki", format: "der" });
+  const p256Uncompressed = Buffer.from(spki.subarray(spki.length - 65));
+  txs.push((await invokeWithCustomPqAccountAuth(
+    deployer, pqAccountId, "bind_qday_canary",
+    [addrScVal(vaultId), bytesScVal(p256Uncompressed), xdr.ScVal.scvBool(true)],
+    pqAccountId, accountMasterPq, accountEdKp,
+    "v3.0 Bind QuantumMux NUMS Q-Day Canary + secp256r1 Passkey Auto-Lockdown to PqAccount"
+  )).info);
+
+  const pqQdayLockdown = await readView(deployer, pqAccountId, "is_qday_lockdown_active", []);
+  console.log("🛡️  PqAccount v3.0 Live Cross-Contract Q-Day Lockdown Active:", pqQdayLockdown);
+
   // Verify live adversarial rejections (6/6 refused!)
   const adversarial = [];
   adversarial.push(await expectSimFailure(deployer, vaultId, "prove_ed25519_broken", [
@@ -641,7 +656,9 @@ async function main() {
       pqAccount: {
         contractId: pqAccountId,
         wasmBytes: fs.statSync(pqWasm).size,
-        mode: "HybridEd25519AndPq",
+        mode: "PasskeyWithPqQDayAutoUpgrade",
+        qdayCanaryBound: vaultId,
+        qdayLockdownActive: Boolean(pqQdayLockdown),
         explorerUrl: `https://stellar.expert/explorer/testnet/contract/${pqAccountId}`,
       },
     },

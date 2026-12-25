@@ -1,7 +1,7 @@
 # QuantumMux v3.0 — Here Is Our Live Private Key. Try To Steal The Vault.
 
 [![Mainnet SDF Fund Day-0 Exposure](https://quantummux.vercel.app/api/quantum-badge/GDUY7J7A33TQWOSOQGDO776GGLM3UQERL4J3SPT56F6YS4ID7MLDERI4)](https://quantummux.vercel.app)
-[![QuantumMux v3.0 PQ Protection](https://quantummux.vercel.app/api/quantum-badge/CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7)](https://quantummux.vercel.app)
+[![QuantumMux v3.0 PQ Protection](https://quantummux.vercel.app/api/quantum-badge/CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ)](https://quantummux.vercel.app)
 
 ![QuantumMux Keynote Poster](docs/quantummux-poster.jpg)
 
@@ -12,8 +12,8 @@ Built natively on **Stellar Protocol 30 ("Bell")** (`soroban-sdk 30.0.0`, `stell
 - **Live Interactive Web App (Zero Wallet Required — Real Mainnet X-Ray + Live Testnet Honeypot & Merkle Claimer):** [https://quantummux.vercel.app](https://quantummux.vercel.app)
 - **Live 1080p Demo Video (YouTube):** [https://youtu.be/gW4ZihlxmD0](https://youtu.be/gW4ZihlxmD0)
 - **DoraHacks BUIDL (`#55005`):** [https://dorahacks.io/build/55005](https://dorahacks.io/build/55005)
-- **`QuantumMux v3.0` Testnet Contract (`69,592 B`, 63 exported fns):** [`CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7`](https://stellar.expert/explorer/testnet/contract/CD2C566I3FOSMCANZFL2O6HOXNGC3NOYK72SIPOIWCPJYEEDL6HHHFW7)
-- **`PqAccount` Smart Account (`10,362 B`, `HybridEd25519AndPq`):** [`CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE`](https://stellar.expert/explorer/testnet/contract/CCYVMX2UHZEJ7XJLTR57VBXL3MKVBFUV3DUYX7CCRFIFG3T7RRFPRGSE)
+- **`QuantumMux v3.0` Testnet Contract (`69,592 B`, 63 exported fns):** [`CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ`](https://stellar.expert/explorer/testnet/contract/CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ)
+- **`PqAccount` Smart Account (`10,362 B`, `HybridEd25519AndPq`):** [`CC2DQJJKCYO6S6AVV5F3YBYN533MXGNZBEV73PPXNX4NADJ7LVREDKOA`](https://stellar.expert/explorer/testnet/contract/CC2DQJJKCYO6S6AVV5F3YBYN533MXGNZBEV73PPXNX4NADJ7LVREDKOA)
 - **Zero-Backdoor NUMS Proof-of-Shor Canary (`10.00 XLM` live bounty):** `GB5HTO2W3ZKLV5GMVY7DIHFWWZN3IQDSFV7SGWKZFWBLYQVNRVVHKLHR` ([Bounty TX `0ef55a55...`](https://stellar.expert/explorer/testnet/tx/0ef55a55ea784d6b89ea9a9eecd0390a7c804e3010cb8dea622ec82ab4996e13))
 - **Live Published-Key Honeypot Trap TX (`#9999` auto-kills hot session, 0 stroops stolen):** [`29188888...`](https://stellar.expert/explorer/testnet/tx/29188888443ca40d238d89e3633c62c309c34211eb65535e20bf7151423f9782)
 - **1,024-Recipient Grover-Safe PQ Merkle Batch Commit (`1` ML-DSA-65 sig = `3.23 B/recipient`):** [`03e61173...`](https://stellar.expert/explorer/testnet/tx/03e61173a99a761477c3eaca527fdd50b4fdec4c4a19d0f7869770a02c2fd0b3)

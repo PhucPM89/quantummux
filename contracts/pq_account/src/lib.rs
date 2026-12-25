@@ -2,16 +2,23 @@
 
 use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
-    contract, contracterror, contractevent, contractimpl, contracttype,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     crypto::Hash,
     xdr::ToXdr,
-    Bytes, BytesN, Env, Symbol, Vec,
+    Address, Bytes, BytesN, Env, Symbol, Vec,
 };
 
 pub const PQ_ACCOUNT_CONTEXT: &[u8] = b"QuantumMux:PqAccount:v1";
 
 const INSTANCE_TTL_THRESHOLD: u32 = 17_280;
 const INSTANCE_TTL_BUMP: u32 = 518_400;
+
+/// Minimal read-only cross-contract interface to `QuantumMux`'s NUMS Proof-of-Shor Q-Day Canary.
+#[allow(dead_code)]
+#[contractclient(name = "QDayCanaryClient")]
+pub trait QDayCanaryOracle {
+    fn is_qday_active(env: Env) -> bool;
+}
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -22,6 +29,11 @@ pub enum AccountError {
     ContractDeploymentNotAllowed = 3,
     AccountFrozen = 4,
     InvalidConfig = 5,
+    MissingPqSignature = 6,
+    MissingPasskeySignature = 7,
+    PasskeyKilledByQDay = 8,
+    PasskeyCannotAdminSelf = 9,
+    InvalidPasskeyPubkey = 10,
 }
 
 #[contracttype]
@@ -29,15 +41,21 @@ pub enum AccountError {
 pub enum AuthMode {
     /// Verifies strictly NIST FIPS-204 ML-DSA-65 (100% immune to Shor's algorithm).
     PqOnly = 0,
-    /// Requires BOTH classic Ed25519 AND NIST FIPS-204 ML-DSA-65 (defense-in-depth).
+    /// Requires BOTH classic Ed25519 AND NIST FIPS-204 ML-DSA-65 (auto-upgrades to pure ML-DSA-65 on Q-Day).
     HybridEd25519AndPq = 1,
+    /// v3.0 Autonomous Q-Day Survival Mode: allows 1-tap Hardware Passkey (`secp256r1`) for everyday
+    /// outbound DeFi TXs pre-Q-Day (self-admin still requires ML-DSA-65), and AUTOMATICALLY KILLS
+    /// Passkey fast-path the exact ledger `QuantumMux::is_qday_active()` triggers — enforcing 100%
+    /// pure NIST FIPS-204 ML-DSA-65 with ZERO user migration TXs!
+    PasskeyWithPqQDayAutoUpgrade = 2,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PqAuthProof {
-    pub pq_signature: BytesN<3309>,
+    pub pq_signature: Option<BytesN<3309>>,
     pub ed25519_signature: Option<BytesN<64>>,
+    pub passkey_p256_sig: Option<BytesN<64>>,
 }
 
 #[contracttype]
@@ -46,6 +64,8 @@ pub struct AccountState {
     pub mode: AuthMode,
     pub pq_pk: BytesN<1952>,
     pub ed25519_pk: Option<BytesN<32>>,
+    pub passkey_p256_pk: Option<BytesN<65>>,
+    pub qday_canary_contract: Option<Address>,
     pub allow_contract_deploy: bool,
     pub frozen: bool,
 }
@@ -80,13 +100,19 @@ fn build_update_pop_msg(env: &Env, new_pq_pk: &BytesN<1952>) -> Bytes {
     msg
 }
 
+fn query_qday_active(env: &Env, canary: &Option<Address>) -> bool {
+    match canary {
+        Some(addr) => QDayCanaryClient::new(env, addr).is_qday_active(),
+        None => false,
+    }
+}
+
 #[contract]
 pub struct PqAccount;
 
 #[contractimpl]
 impl PqAccount {
     /// Initializes a reusable Protocol 30 CAP-87 Post-Quantum Smart Account.
-    /// In `HybridEd25519AndPq` mode, `ed25519_pk` must be `Some(...)`.
     pub fn __constructor(
         env: Env,
         mode: AuthMode,
@@ -101,6 +127,8 @@ impl PqAccount {
             mode,
             pq_pk,
             ed25519_pk,
+            passkey_p256_pk: None,
+            qday_canary_contract: None,
             allow_contract_deploy,
             frozen: false,
         };
@@ -115,15 +143,54 @@ impl PqAccount {
             .ok_or(AccountError::NotInitialized)
     }
 
+    pub fn is_qday_lockdown_active(env: Env) -> Result<bool, AccountError> {
+        let state = Self::get_state(env.clone())?;
+        Ok(query_qday_active(&env, &state.qday_canary_contract))
+    }
+
     pub fn preview_update_pop_msg(env: Env, new_pq_pk: BytesN<1952>) -> Bytes {
         build_update_pop_msg(&env, &new_pq_pk)
     }
 
-    /// Rotates keys or upgrades from Hybrid -> PqOnly mode. Authorized via `__check_auth`
-    /// AND verified by ML-DSA-65 Proof-of-Possession (`new_pq_pop_sig`) under `new_pq_pk`,
-    /// PLUS Ed25519 Proof-of-Possession (`new_ed25519_pop_sig`) when `new_mode == HybridEd25519AndPq`,
-    /// so a corrupted PQ OR Ed25519 key can NEVER permanently brick the smart account.
-    /// Blocked while account is frozen (must unfreeze via `set_frozen(false)` first).
+    /// v3.0: Bind QuantumMux's on-chain NUMS Proof-of-Shor Q-Day Canary AND optional 65-byte
+    /// secp256r1 Hardware Passkey. Always requires full ML-DSA-65 authorization via `__check_auth`!
+    pub fn bind_qday_canary(
+        env: Env,
+        canary_contract: Address,
+        passkey_p256_pk: Option<BytesN<65>>,
+        enable_passkey_auto_upgrade: bool,
+    ) -> Result<AccountState, AccountError> {
+        env.current_contract_address().require_auth();
+        bump_instance(&env);
+        let mut state = Self::get_state(env.clone())?;
+        if state.frozen {
+            return Err(AccountError::AccountFrozen);
+        }
+        if let Some(ref pk) = passkey_p256_pk {
+            if pk.to_array()[0] != 0x04 {
+                return Err(AccountError::InvalidPasskeyPubkey);
+            }
+        }
+        if enable_passkey_auto_upgrade && passkey_p256_pk.is_none() && state.passkey_p256_pk.is_none() {
+            return Err(AccountError::InvalidConfig);
+        }
+        state.qday_canary_contract = Some(canary_contract);
+        if passkey_p256_pk.is_some() {
+            state.passkey_p256_pk = passkey_p256_pk;
+        }
+        if enable_passkey_auto_upgrade {
+            state.mode = AuthMode::PasskeyWithPqQDayAutoUpgrade;
+        }
+        env.storage().instance().set(&DataKey::State, &state);
+        PqAccountUpdated {
+            mode: state.mode,
+            frozen: state.frozen,
+        }
+        .publish(&env);
+        Ok(state)
+    }
+
+    /// Rotates keys or switches mode. Requires full ML-DSA-65 `__check_auth` + ML-DSA-65 PoP!
     pub fn update_keys(
         env: Env,
         new_mode: AuthMode,
@@ -137,22 +204,19 @@ impl PqAccount {
         if new_mode == AuthMode::HybridEd25519AndPq && new_ed25519_pk.is_none() {
             return Err(AccountError::InvalidConfig);
         }
-        let mut state: AccountState = env
-            .storage()
-            .instance()
-            .get(&DataKey::State)
-            .ok_or(AccountError::NotInitialized)?;
+        let mut state = Self::get_state(env.clone())?;
         if state.frozen {
             return Err(AccountError::AccountFrozen);
         }
+        if new_mode == AuthMode::PasskeyWithPqQDayAutoUpgrade && state.passkey_p256_pk.is_none() {
+            return Err(AccountError::InvalidConfig);
+        }
 
-        // Audit v2.2 Fix (QM-CRIT-3): Mandatory domain-separated ML-DSA-65 Proof-of-Possession.
         let pop_msg = build_update_pop_msg(&env, &new_pq_pk);
         let ctx = Bytes::from_slice(&env, PQ_ACCOUNT_CONTEXT);
         env.crypto()
             .ml_dsa_65_verify(&new_pq_pk, &pop_msg, &new_pq_pop_sig, &ctx);
 
-        // Audit v2.3 Fix (QM-R3-HIGH-1): Mandatory Ed25519 Proof-of-Possession in Hybrid mode.
         if new_mode == AuthMode::HybridEd25519AndPq {
             let ed_pk = new_ed25519_pk.clone().ok_or(AccountError::InvalidConfig)?;
             let ed_pop = new_ed25519_pop_sig.ok_or(AccountError::MissingEd25519Signature)?;
@@ -172,15 +236,11 @@ impl PqAccount {
         Ok(())
     }
 
-    /// Freezes or unfreezes outbound contract invocations (self-unfreeze requires PQ auth).
+    /// Freezes or unfreezes outbound contract invocations (self-unfreeze requires full ML-DSA-65 auth).
     pub fn set_frozen(env: Env, frozen: bool) -> Result<(), AccountError> {
         env.current_contract_address().require_auth();
         bump_instance(&env);
-        let mut state: AccountState = env
-            .storage()
-            .instance()
-            .get(&DataKey::State)
-            .ok_or(AccountError::NotInitialized)?;
+        let mut state = Self::get_state(env.clone())?;
         state.frozen = frozen;
         env.storage().instance().set(&DataKey::State, &state);
 
@@ -198,7 +258,8 @@ impl CustomAccountInterface for PqAccount {
     type Signature = PqAuthProof;
     type Error = AccountError;
 
-    /// Strictly read-only Soroban `__check_auth` (Audit Fix #3 — zero storage writes / zero footprint conflicts).
+    /// Strictly read-only Soroban `__check_auth` (zero storage writes / zero footprint contention!)
+    /// featuring Autonomous Cross-Contract Q-Day Post-Quantum Auto-Lockdown!
     fn __check_auth(
         env: Env,
         signature_payload: Hash<32>,
@@ -211,42 +272,89 @@ impl CustomAccountInterface for PqAccount {
             .get(&DataKey::State)
             .ok_or(AccountError::NotInitialized)?;
 
-        // Always verify native Protocol 30 CAP-87 NIST FIPS-204 ML-DSA-65 signature first.
-        let payload_bytes: Bytes = signature_payload.clone().into();
-        let ctx = Bytes::from_slice(&env, PQ_ACCOUNT_CONTEXT);
-        env.crypto()
-            .ml_dsa_65_verify(&state.pq_pk, &payload_bytes, &signature.pq_signature, &ctx);
-
-        // In Hybrid mode, ALSO verify Ed25519 so BOTH classical and post-quantum keys must agree.
-        if state.mode == AuthMode::HybridEd25519AndPq {
-            let ed_pk = state
-                .ed25519_pk
-                .clone()
-                .ok_or(AccountError::InvalidConfig)?;
-            let ed_sig = signature
-                .ed25519_signature
-                .ok_or(AccountError::MissingEd25519Signature)?;
-            env.crypto()
-                .ed25519_verify(&ed_pk, &payload_bytes, &ed_sig);
-        }
-
-        // Audit Fix #6: while frozen, ONLY allow self-call `set_frozen` (blocks outbound AND `update_keys`).
         let self_addr = env.current_contract_address();
         let set_frozen_sym = Symbol::new(&env, "set_frozen");
+        let mut touches_self = false;
+
         for context in auth_contexts.iter() {
             match context {
                 Context::Contract(cc) => {
+                    if cc.contract == self_addr {
+                        touches_self = true;
+                    }
                     if state.frozen && !(cc.contract == self_addr && cc.fn_name == set_frozen_sym) {
                         return Err(AccountError::AccountFrozen);
                     }
                 }
                 Context::CreateContractHostFn(_) | Context::CreateContractWithCtorHostFn(_) => {
+                    touches_self = true;
                     if state.frozen {
                         return Err(AccountError::AccountFrozen);
                     }
                     if !state.allow_contract_deploy {
                         return Err(AccountError::ContractDeploymentNotAllowed);
                     }
+                }
+            }
+        }
+
+        // Read-only cross-contract check of QuantumMux's NUMS Proof-of-Shor Q-Day Canary!
+        let qday_active = query_qday_active(&env, &state.qday_canary_contract);
+        let payload_bytes: Bytes = signature_payload.clone().into();
+        let ctx = Bytes::from_slice(&env, PQ_ACCOUNT_CONTEXT);
+
+        match state.mode {
+            AuthMode::PqOnly => {
+                let pq_sig = signature
+                    .pq_signature
+                    .ok_or(AccountError::MissingPqSignature)?;
+                env.crypto()
+                    .ml_dsa_65_verify(&state.pq_pk, &payload_bytes, &pq_sig, &ctx);
+            }
+            AuthMode::HybridEd25519AndPq => {
+                let pq_sig = signature
+                    .pq_signature
+                    .ok_or(AccountError::MissingPqSignature)?;
+                env.crypto()
+                    .ml_dsa_65_verify(&state.pq_pk, &payload_bytes, &pq_sig, &ctx);
+                // Pre-Q-Day: require BOTH Ed25519 + ML-DSA-65.
+                // Once Q-Day triggers: autonomously drop broken Ed25519 requirement -> pure ML-DSA-65!
+                if !qday_active {
+                    let ed_pk = state
+                        .ed25519_pk
+                        .clone()
+                        .ok_or(AccountError::InvalidConfig)?;
+                    let ed_sig = signature
+                        .ed25519_signature
+                        .ok_or(AccountError::MissingEd25519Signature)?;
+                    env.crypto()
+                        .ed25519_verify(&ed_pk, &payload_bytes, &ed_sig);
+                }
+            }
+            AuthMode::PasskeyWithPqQDayAutoUpgrade => {
+                // If ML-DSA-65 signature is provided, always verify pure Post-Quantum (works pre & post Q-Day!).
+                if let Some(pq_sig) = signature.pq_signature {
+                    env.crypto()
+                        .ml_dsa_65_verify(&state.pq_pk, &payload_bytes, &pq_sig, &ctx);
+                } else {
+                    // Hardware Passkey (secp256r1) fast path:
+                    // 1. IMMEDIATELY KILLED on Q-Day (zero migration TX needed!)
+                    if qday_active {
+                        return Err(AccountError::PasskeyKilledByQDay);
+                    }
+                    // 2. NEVER allowed to self-admin (`update_keys`, `set_frozen`, `bind_qday_canary`, deploy)
+                    if touches_self {
+                        return Err(AccountError::PasskeyCannotAdminSelf);
+                    }
+                    let pk = state
+                        .passkey_p256_pk
+                        .clone()
+                        .ok_or(AccountError::InvalidConfig)?;
+                    let p256_sig = signature
+                        .passkey_p256_sig
+                        .ok_or(AccountError::MissingPasskeySignature)?;
+                    env.crypto()
+                        .secp256r1_verify(&pk, &signature_payload, &p256_sig);
                 }
             }
         }

@@ -6,7 +6,7 @@ license = "MIT"
 description = "Reusable Stellar Protocol 30 CAP-87 CustomAccountInterface post-quantum smart account supporting ML-DSA-65 and Hybrid Ed25519+ML-DSA-65"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
@@ -16,4 +16,5 @@ soroban-sdk = { workspace = true }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 fips204 = "0.5.1"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
 rand = "0.8"
