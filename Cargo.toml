@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "contracts/quantum_mux",
     "contracts/pq_account",
+    "contracts/minicrypt_ark",
 ]
 
 [workspace.dependencies]

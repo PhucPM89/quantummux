@@ -51,7 +51,8 @@ export async function GET() {
     const xlm = DEPLOYMENT.xlmSacAddress;
     const account = await server.getAccount(DEPLOYMENT.deployerAddress);
 
-    const [solvency, stats, session1001, guardians1001, pqState, qdayStatus, pqLockdownActive, ...subResults] = await Promise.all([
+    const minicryptArk = "CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A";
+    const [solvency, stats, session1001, guardians1001, pqState, qdayStatus, pqLockdownActive, arkStats, ...subResults] = await Promise.all([
       readContract(account, qmux, "audit_solvency", [Address.fromString(xlm).toScVal()]),
       readContract(account, qmux, "get_vault_stats"),
       readContract(account, qmux, "get_session", [nativeToScVal(1001n, { type: "u64" })]),
@@ -59,6 +60,7 @@ export async function GET() {
       readContract(account, pqAcct, "get_state"),
       readContract(account, qmux, "get_qday_status", [Address.fromString(xlm).toScVal()]).catch(() => null),
       readContract(account, pqAcct, "is_qday_lockdown_active").catch(() => false),
+      readContract(account, minicryptArk, "get_stats").catch(() => null),
       ...DEPLOYMENT.subAccounts.map(async (sub) => {
         const sid = BigInt(sub.subId);
         const [onChain, bal] = await Promise.all([
@@ -149,6 +151,16 @@ export async function GET() {
         qdayCanaryContract: pqState.qday_canary_contract ? String(pqState.qday_canary_contract) : null,
         qdayLockdownActive: Boolean(pqLockdownActive),
       },
+      minicryptArkV5: arkStats
+        ? {
+            contractId: minicryptArk,
+            vaultCount: Number(arkStats.vault_count || 0),
+            wotsVerifications: Number(arkStats.wots_verifications || 0),
+            wotsSweepsExecuted: Number(arkStats.wots_sweeps_executed || 0),
+            seedRescuesExecuted: Number(arkStats.seed_rescues_executed || 0),
+            totalRescuedXlm: Number(arkStats.total_rescued_stroops || 0) / 1e7,
+          }
+        : null,
       subAccounts: subResults,
     };
     cachedStatePayload = { expiresAt: Date.now() + STATE_CACHE_TTL_MS, data: payload };

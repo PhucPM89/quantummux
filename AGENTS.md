@@ -48,3 +48,5 @@ cd web && npm run build
 
 - Never commit `.secrets.local.json`, `.env`, or `.env.local` (all listed in `.gitignore`).
 - Public deployment metadata lives strictly in `deployments/testnet.json` (contains only public keys, contract IDs, `W...` addresses, and public TX hashes).
+
+- v5.0 `MinicryptWotsArk` (`contracts/minicrypt_ark`): `CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A` (RFC-8391 WOTS+ pure SHA-256 sweep TX `a3ae870c...` + 2-phase Grover-safe seed recovery TX `38468963...`).

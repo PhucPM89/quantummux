@@ -1,0 +1,17 @@
+[package]
+name = "minicrypt_ark"
+version = "5.0.0"
+edition = "2021"
+license = "MIT"
+description = "QuantumMux v5.0 — Native On-Chain RFC-8391 WOTS+ (Pure SHA-256 Minicrypt Lattice-Break Kill-Switch) + 2-Phase Grover-Safe Commit-Reveal Seed Recovery Ark"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+fips204 = "0.5.1"

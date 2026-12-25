@@ -213,6 +213,19 @@ export async function POST() {
       ),
       probeAttack(
         account,
+        "CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A",
+        "execute_wots_emergency_sweep",
+        [
+          nativeToScVal(1n, { type: "u64" }),
+          Address.fromString(target).toScVal(),
+          xdr.ScVal.scvBytes(Buffer.alloc(2144, 0x33)),
+        ],
+        "v5.0 Replay spent RFC-8391 WOTS+ Pure SHA-256 Nuclear Kill-Switch",
+        "Attacker attempts to replay a spent Layer-3 Minicrypt WOTS+ one-time signature against Vault #1.",
+        "Error(Contract, #3) WotsKeyAlreadySpent"
+      ),
+      probeAttack(
+        account,
         qmux,
         "claim_pq_merkle_leaf",
         [

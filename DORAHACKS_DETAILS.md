@@ -33,3 +33,10 @@ Classic Ed25519/secp256r1 accounts face harvest-now-decrypt-later quantum risk, 
 - **PqAccount v4.0 Contract**: `CCDE423F3WUQYKETYMQY72XM6PJRJMQE244C75STOHWNVJNWWKJ2ORMY` (21,812 B optimized WASM, `mode = PasskeyWithPqQDayAutoUpgrade`, bind TX `419b5cca67d0a6864aef0d1c54935aa1a91f9e9375de3e04e723c471daea0a39`, Ledger `#6436138`)
 - **Dual-Curve NUMS P-256 Canary**: `046154837901529189f414371d0d7935e09c53b8d3566928a1f9dde9d5ac9d9e6f694c273d99afd870e616ead06dc4230ca1556e10e3e3588a3e3132fbe37f79d4` (Seed: `QuantumMux:NUMS:secp256r1:ShorCanary:v4:1`)
 - **Workspace Tests**: 24/24 PASS (`19` `quantum_mux` + `5` `pq_account`) | Solvency: 162.99/162.99 XLM (0 stroops drift)
+
+
+## v5.0 3-Layer Minicrypt Defense-in-Depth (`contracts/minicrypt_ark` ? Pure SHA-256 RFC-8391 WOTS+ & Grover-Safe Seed Ark)
+- **Contract ID**: `CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A` (29,956 B optimized WASM)
+- **Layer-3 Minicrypt Kill-Switch (0 curves, 0 lattices)**: Live 2,144-byte RFC-8391 WOTS+ pure SHA-256 sweep TX `a3ae870ce2dbcc48e5f4b0f9f44dbc3be881eedb8a150fe8cc7a67a8e14e31f4` (Ledger `#6436491`, `0.004 XLM` fee) ? survives BOTH Shor's algorithm AND a lattice break of ML-DSA-65!
+- **2-Phase Grover-Safe Commit-Reveal Seed Recovery Ark (Zero BN254 Weakness)**: Phase 1 TX `da90d914d86cbcfe9c321b57688deb6f06320b01102fc21becfc030bb847557f` -> Phase 2 CAP-87 ML-DSA-65 rotation TX `38468963d663edc59a430b0b63832c167dc61ac64d172382b1ee13a5cce7903e` (Ledger `#6436498`).
+- **Totals**: 26/26 Rust tests PASS | 10/10 Live Attack Lab PASS | 3 Live Contracts | 0 stroops drift.

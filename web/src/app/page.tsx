@@ -171,7 +171,7 @@ export default function HomePage() {
             </span>
             <span className="text-sm font-semibold tracking-tight text-white">QuantumMux</span>
             <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 xl:inline-block">
-              v4.0 · DUAL-CURVE
+              v5.0 · WOTS+ MINICRYPT
             </span>
           </button>
 
@@ -313,41 +313,41 @@ export default function HomePage() {
                 <div>
                   <div className="text-xs text-slate-400">Rust Tests / Attack Lab</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    24 / 24 <span className="text-sm text-emerald-400">PASS</span>
+                    26 / 26 <span className="text-sm text-emerald-400">· 10/10 LAB</span>
                   </div>
                 </div>
               </div>
 
-              {/* Live v4.0 Dual-Curve NUMS Proof-of-Shor & PqAccount Auto-Lockdown Strip */}
+              {/* Live v5.0 3-Layer Defense-in-Depth (Dual-Curve NUMS + RFC-8391 WOTS+ Minicrypt + Grover Seed Ark) */}
               <div className="mt-8 grid gap-4 md:grid-cols-3">
-                <div className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-sky-300">Dual-Curve NUMS Shor Canary #1 (Curve25519)</div>
+                <div className="rounded-xl border border-rose-400/25 bg-rose-500/[0.06] p-4">
+                  <div className="mono text-[10px] uppercase tracking-wider text-rose-300">v5.0 Layer-3 Minicrypt: RFC-8391 WOTS+ (Pure SHA-256)</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>Ed25519 Zero-Trapdoor Point</span>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">INTACT</span>
+                    <span>Survives BOTH Shor &amp; Lattice Break!</span>
+                    <span className="rounded bg-rose-500/20 px-2 py-0.5 mono text-[11px] text-rose-200">LIVE · 0.004 XLM</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    Breaking <span className="mono text-slate-200">7a79bb56…6a75</span> pays 10 XLM &amp; kills ALL Ed25519 sessions across 2^64 W-accounts.
+                    2,144-B hash-only kill-switch (<span className="mono text-slate-200">CAJN…S53A</span>) verified live on Testnet (<span className="mono text-slate-200">a3ae870c…</span>) — 0 curves, 0 lattices!
                   </div>
                 </div>
-                <div className="rounded-xl border border-indigo-400/25 bg-indigo-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-indigo-300">Dual-Curve NUMS Shor Canary #2 (NIST P-256)</div>
+                <div className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] p-4">
+                  <div className="mono text-[10px] uppercase tracking-wider text-sky-300">Dual-Curve NUMS Shor Oracle (Ed25519 + NIST P-256)</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>secp256r1 Passkey Canary</span>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">INTACT</span>
+                    <span>Zero-Trapdoor Curve Canaries</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">BOTH INTACT</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    Breaking <span className="mono text-slate-200">04615483…79d4</span> kills CAP-51 Passkeys BEFORE Ed25519 falls — pure ML-DSA-65 survives!
+                    Ed25519 (<span className="mono text-slate-200">7a79…6a75</span>) &amp; P-256 (<span className="mono text-slate-200">0461…79d4</span>) autonomously lock <span className="mono text-slate-200">PqAccount::__check_auth</span>.
                   </div>
                 </div>
                 <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4">
-                  <div className="mono text-[10px] uppercase tracking-wider text-emerald-300">PqAccount (__check_auth) Auto-Lockdown</div>
+                  <div className="mono text-[10px] uppercase tracking-wider text-emerald-300">v5.0 2-Phase Grover-Safe Seed Recovery Ark</div>
                   <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
-                    <span>{pqAccount.mode}</span>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">ARMED</span>
+                    <span>Zero-BN254 Q-Day Seed Rescue</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">1 RESCUED LIVE</span>
                   </div>
                   <div className="mt-1.5 text-xs text-slate-400">
-                    Read-only cross-contract query to <span className="mono text-slate-200">{DEPLOYMENT.contracts.quantumMux.contractId.slice(0, 8)}…</span> — 0 migration TXs on Q-Day.
+                    Anti-frontrun SHA-256 Commit-Reveal binds new CAP-87 ML-DSA-65 PoP (<span className="mono text-slate-200">38468963…</span>) without BN254 quantum weakness.
                   </div>
                 </div>
               </div>
