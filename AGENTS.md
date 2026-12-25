@@ -50,3 +50,4 @@ cd web && npm run build
 - Public deployment metadata lives strictly in `deployments/testnet.json` (contains only public keys, contract IDs, `W...` addresses, and public TX hashes).
 
 - v5.0 `MinicryptWotsArk` (`contracts/minicrypt_ark`): `CBN7RMRLQOTW5ZS2TFRWTUQQSOW25RR4G4MEFRFV4SU4QQXH4VCRCBCD` (RFC-8391 WOTS+ pure SHA-256 sweep TX `a3ae870c...` + 2-phase Grover-safe seed recovery TX `38468963...`).
+- **Verified v5.0 Totals**: 26/26 Rust tests PASS (`19` `quantum_mux` + `5` `pq_account` + `2` `minicrypt_ark`) | 10/10 Live Attack Lab PASS | 0 stroops solvency drift | Demo Video: https://youtu.be/11OKNhNHQyU
