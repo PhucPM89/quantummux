@@ -213,7 +213,7 @@ export async function POST() {
       ),
       probeAttack(
         account,
-        "CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A",
+        "CBN7RMRLQOTW5ZS2TFRWTUQQSOW25RR4G4MEFRFV4SU4QQXH4VCRCBCD",
         "execute_wots_emergency_sweep",
         [
           nativeToScVal(1n, { type: "u64" }),

@@ -107,8 +107,8 @@ fn test_02_grover_safe_two_phase_commit_reveal_seed_ark_blocks_frontrunner() {
     let commit_h = client.preview_seed_rescue_commit(&vid, &owner, &seed_preimage, &pq_pk_new);
     client.commit_seed_rescue(&vid, &owner, &commit_h);
 
-    let pop_msg = client.preview_mldsa_pop_msg(&vid, &pq_pk_new);
-    let mut pop_vec = [0u8; 128];
+    let pop_msg = client.preview_mldsa_pop_msg(&vid, &owner, &pq_pk_new);
+    let mut pop_vec = [0u8; 256];
     let pop_len = pop_msg.len() as usize;
     pop_msg.copy_into_slice(&mut pop_vec[..pop_len]);
     let pop_sig = BytesN::from_array(

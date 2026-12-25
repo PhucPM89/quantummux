@@ -51,7 +51,7 @@ export async function GET() {
     const xlm = DEPLOYMENT.xlmSacAddress;
     const account = await server.getAccount(DEPLOYMENT.deployerAddress);
 
-    const minicryptArk = "CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A";
+    const minicryptArk = "CBN7RMRLQOTW5ZS2TFRWTUQQSOW25RR4G4MEFRFV4SU4QQXH4VCRCBCD";
     const [solvency, stats, session1001, guardians1001, pqState, qdayStatus, pqLockdownActive, arkStats, ...subResults] = await Promise.all([
       readContract(account, qmux, "audit_solvency", [Address.fromString(xlm).toScVal()]),
       readContract(account, qmux, "get_vault_stats"),

@@ -209,6 +209,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 12000));
   const popMsg = await simRead(owner, cid, "preview_mldsa_pop_msg", [
     nativeToScVal(BigInt(vid2), { type: "u64" }),
+    Address.fromString(owner.publicKey()).toScVal(),
     xdr.ScVal.scvBytes(Buffer.from(pq2New.publicKey)),
   ]);
   const popSig = ml_dsa65.sign(new Uint8Array(Buffer.from(popMsg)), pq2New.secretKey, { context: ARK_CTX });

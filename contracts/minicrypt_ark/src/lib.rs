@@ -222,6 +222,7 @@ impl MinicryptWotsArk {
         let new_pk_hash: BytesN<32> = env.crypto().sha256(&new_ml_dsa_pk.into()).into();
         let mut msg = Bytes::from_slice(&env, b"QMUX:V5:SEED_COMMIT:");
         msg.append(&Bytes::from_slice(&env, &env.ledger().network_id().to_array()));
+        msg.append(&env.current_contract_address().to_xdr(&env));
         msg.append(&Bytes::from_slice(&env, &vault_id.to_be_bytes()));
         msg.append(&claimer.to_xdr(&env));
         msg.append(&Bytes::from_slice(&env, &seed_preimage.to_array()));
@@ -229,11 +230,18 @@ impl MinicryptWotsArk {
         env.crypto().sha256(&msg).into()
     }
 
-    pub fn preview_mldsa_pop_msg(env: Env, vault_id: u64, new_ml_dsa_pk: BytesN<1952>) -> Bytes {
+    pub fn preview_mldsa_pop_msg(
+        env: Env,
+        vault_id: u64,
+        claimer: Address,
+        new_ml_dsa_pk: BytesN<1952>,
+    ) -> Bytes {
         let pk_hash: BytesN<32> = env.crypto().sha256(&new_ml_dsa_pk.into()).into();
         let mut msg = Bytes::from_slice(&env, b"QMUX:V5:SEED_RESCUE_POP:");
         msg.append(&Bytes::from_slice(&env, &env.ledger().network_id().to_array()));
+        msg.append(&env.current_contract_address().to_xdr(&env));
         msg.append(&Bytes::from_slice(&env, &vault_id.to_be_bytes()));
+        msg.append(&claimer.to_xdr(&env));
         msg.append(&Bytes::from_slice(&env, &pk_hash.to_array()));
         msg
     }
@@ -255,7 +263,12 @@ impl MinicryptWotsArk {
     ) -> Result<u64, ArkError> {
         funder.require_auth();
         bump_inst(&env);
-        if deposit_amount <= 0 || label.len() > 64 {
+        let zero32 = BytesN::from_array(&env, &[0u8; 32]);
+        if deposit_amount <= 0
+            || label.len() > 64
+            || wots_pk_root == zero32
+            || seed_commitment == zero32
+        {
             return Err(ArkError::InvalidParams);
         }
         let self_addr = env.current_contract_address();
@@ -406,7 +419,8 @@ impl MinicryptWotsArk {
         }
 
         // Native Protocol 30 CAP-87 NIST FIPS-204 ML-DSA-65 Proof-of-Possession on new key!
-        let pop_msg = Self::preview_mldsa_pop_msg(env.clone(), vault_id, new_ml_dsa_pk.clone());
+        let pop_msg =
+            Self::preview_mldsa_pop_msg(env.clone(), vault_id, claimer.clone(), new_ml_dsa_pk.clone());
         let ctx = Bytes::from_slice(&env, FIPS204_ARK_CONTEXT);
         env.crypto()
             .ml_dsa_65_verify(&new_ml_dsa_pk, &pop_msg, &new_ml_dsa_pop_sig, &ctx);
@@ -416,6 +430,7 @@ impl MinicryptWotsArk {
         vault.seed_rescued = true;
         vault.rescue_recipient = claimer.clone();
         save_vault(&env, &vault);
+        env.storage().persistent().remove(&key);
 
         let sr: u64 = env.storage().instance().get(&DataKey::SeedRescues).unwrap_or(0) + 1;
         env.storage().instance().set(&DataKey::SeedRescues, &sr);

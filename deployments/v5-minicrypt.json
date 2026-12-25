@@ -1,26 +1,26 @@
 {
   "version": "5.0.0",
-  "deployedAt": "2026-12-25T13:42:32.732Z",
-  "contractId": "CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A",
-  "wasmSizeBytes": 29956,
+  "deployedAt": "2026-12-25T14:11:58.848Z",
+  "contractId": "CBN7RMRLQOTW5ZS2TFRWTUQQSOW25RR4G4MEFRFV4SU4QQXH4VCRCBCD",
+  "wasmSizeBytes": 30137,
   "txs": {
     "deploy": {
-      "hash": "add54f51fbad774bd4f1fdf2f74730e9f520d9132e8a0b523bab82d4d863f031",
-      "ledger": 6436489
+      "hash": "4e26271d5b916976eeadcc5a9422f76b3c7825275085a8ac977db8cbc210d9ab",
+      "ledger": 6436839
     },
     "wotsEmergencySweep": {
-      "hash": "a3ae870ce2dbcc48e5f4b0f9f44dbc3be881eedb8a150fe8cc7a67a8e14e31f4",
-      "ledger": 6436491,
-      "minResourceFee": "40496"
+      "hash": "6a1380440a2fbff026e955d912d2c8a49d04c32a31234a74b9502e454b78dca4",
+      "ledger": 6436842,
+      "minResourceFee": "40900"
     },
     "seedCommitPhase1": {
-      "hash": "da90d914d86cbcfe9c321b57688deb6f06320b01102fc21becfc030bb847557f",
-      "ledger": 6436493
+      "hash": "443e884581227a177112432e0ecf9bbda47bd62c7c1d99fe081e134e4c44ba0a",
+      "ledger": 6436844
     },
     "seedRevealToMlDsa65": {
-      "hash": "38468963d663edc59a430b0b63832c167dc61ac64d172382b1ee13a5cce7903e",
-      "ledger": 6436498,
-      "minResourceFee": "43013"
+      "hash": "dc556157f74dfca92b2353536fb5efbf768abc327b0913a5fe268f805fa1b9e4",
+      "ledger": 6436851,
+      "minResourceFee": "44279"
     }
   },
   "stats": {

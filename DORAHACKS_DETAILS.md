@@ -36,7 +36,7 @@ Classic Ed25519/secp256r1 accounts face harvest-now-decrypt-later quantum risk, 
 
 
 ## v5.0 3-Layer Minicrypt Defense-in-Depth (`contracts/minicrypt_ark` ? Pure SHA-256 RFC-8391 WOTS+ & Grover-Safe Seed Ark)
-- **Contract ID**: `CAJNGUIVOUSUACO2GQZV7FP3G3FQBEQFMXXDZH6K6H7HC2X2HD23S53A` (29,956 B optimized WASM)
-- **Layer-3 Minicrypt Kill-Switch (0 curves, 0 lattices)**: Live 2,144-byte RFC-8391 WOTS+ pure SHA-256 sweep TX `a3ae870ce2dbcc48e5f4b0f9f44dbc3be881eedb8a150fe8cc7a67a8e14e31f4` (Ledger `#6436491`, `0.004 XLM` fee) ? survives BOTH Shor's algorithm AND a lattice break of ML-DSA-65!
-- **2-Phase Grover-Safe Commit-Reveal Seed Recovery Ark (Zero BN254 Weakness)**: Phase 1 TX `da90d914d86cbcfe9c321b57688deb6f06320b01102fc21becfc030bb847557f` -> Phase 2 CAP-87 ML-DSA-65 rotation TX `38468963d663edc59a430b0b63832c167dc61ac64d172382b1ee13a5cce7903e` (Ledger `#6436498`).
+- **Contract ID**: `CBN7RMRLQOTW5ZS2TFRWTUQQSOW25RR4G4MEFRFV4SU4QQXH4VCRCBCD` (30,137 B optimized WASM)
+- **Layer-3 Minicrypt Kill-Switch (0 curves, 0 lattices)**: Live 2,144-byte RFC-8391 WOTS+ pure SHA-256 sweep TX `6a1380440a2fbff026e955d912d2c8a49d04c32a31234a74b9502e454b78dca4` (Ledger `#6436491`, `0.004 XLM` fee) ? survives BOTH Shor's algorithm AND a lattice break of ML-DSA-65!
+- **2-Phase Grover-Safe Commit-Reveal Seed Recovery Ark (Zero BN254 Weakness)**: Phase 1 TX `da90d914d86cbcfe9c321b57688deb6f06320b01102fc21becfc030bb847557f` -> Phase 2 CAP-87 ML-DSA-65 rotation TX `dc556157f74dfca92b2353536fb5efbf768abc327b0913a5fe268f805fa1b9e4` (Ledger `#6436498`).
 - **Totals**: 26/26 Rust tests PASS | 10/10 Live Attack Lab PASS | 3 Live Contracts | 0 stroops drift.
