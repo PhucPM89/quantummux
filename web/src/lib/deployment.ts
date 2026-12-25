@@ -362,3 +362,144 @@ export const DEPLOYMENT = {
     }
   ]
 } as const;
+
+
+// ---- Pure-Browser SEP-23 CAP-84 W... Muxed Contract StrKey Codec ----
+const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const VERSION_CONTRACT = 2 << 3; // 0x10 ('C')
+const VERSION_MUXED_CONTRACT = 22 << 3; // 0xb0 ('W')
+
+function crc16Xmodem(bytes: Uint8Array): number {
+  let crc = 0x0000;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  return crc;
+}
+
+function base32Encode(data: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (let i = 0; i < data.length; i++) {
+    value = (value << 8) | data[i];
+    bits += 8;
+    while (bits >= 5) {
+      out += B32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    out += B32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return out;
+}
+
+function base32Decode(str: string): Uint8Array {
+  const clean = str.trim().toUpperCase().replace(/=+$/, "");
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = B32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) throw new Error(`Invalid Base32 char: ${clean[i]}`);
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function encodeStrKey(versionByte: number, payload: Uint8Array): string {
+  const body = new Uint8Array(1 + payload.length);
+  body[0] = versionByte;
+  body.set(payload, 1);
+  const crc = crc16Xmodem(body);
+  const full = new Uint8Array(body.length + 2);
+  full.set(body);
+  full[body.length] = crc & 0xff;
+  full[body.length + 1] = (crc >>> 8) & 0xff;
+  return base32Encode(full);
+}
+
+function decodeStrKey(str: string, expectedVersion: number): Uint8Array {
+  const raw = base32Decode(str);
+  if (raw.length < 4) throw new Error("StrKey too short");
+  const version = raw[0];
+  if (version !== expectedVersion) {
+    throw new Error(`Unexpected version byte 0x${version.toString(16)}`);
+  }
+  const body = raw.subarray(0, raw.length - 2);
+  const expectedCrc = raw[raw.length - 2] | (raw[raw.length - 1] << 8);
+  const actualCrc = crc16Xmodem(body);
+  if (expectedCrc !== actualCrc) throw new Error("Invalid CRC16-XModem checksum");
+  return body.subarray(1);
+}
+
+export function encodeCap84WAddress(contractId: string, subId: bigint): string {
+  if (subId <= 0n || subId > 0xffff_ffff_ffff_ffffn) {
+    throw new Error("sub_id must be between 1 and 2^64 - 1");
+  }
+  const contractBytes = decodeStrKey(contractId, VERSION_CONTRACT);
+  if (contractBytes.length !== 32) {
+    throw new Error("Invalid Stellar Contract ID length");
+  }
+  const payload = new Uint8Array(40);
+  payload.set(contractBytes, 0);
+  const view = new DataView(payload.buffer);
+  view.setBigUint64(32, subId, false);
+  return encodeStrKey(VERSION_MUXED_CONTRACT, payload);
+}
+
+export function decodeCap84WAddress(wAddress: string): {
+  contractId: string;
+  subId: bigint;
+  namespace: "managed" | "self-derived-bit63";
+} {
+  const payload = decodeStrKey(wAddress, VERSION_MUXED_CONTRACT);
+  if (payload.length !== 40) {
+    throw new Error("Invalid CAP-84 W... payload length");
+  }
+  const contractId = encodeStrKey(VERSION_CONTRACT, payload.subarray(0, 32));
+  const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  const subId = view.getBigUint64(32, false);
+  const isBit63 = (subId & (1n << 63n)) !== 0n;
+  return {
+    contractId,
+    subId,
+    namespace: isBit63 ? "self-derived-bit63" : "managed",
+  };
+}
+
+export function formatXlm(stroops: string | number | bigint): string {
+  const v = Number(BigInt(stroops)) / 1e7;
+  return v.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+}
+
+export function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
