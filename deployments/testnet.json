@@ -1,22 +1,22 @@
 {
-  "version": "v3.0",
-  "deployedAt": "2026-12-25T09:34:37.876Z",
+  "version": "v4.0",
+  "deployedAt": "2026-12-25T13:12:45.808Z",
   "network": "Stellar Protocol 30 Testnet",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "xlmSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "contracts": {
     "quantumMux": {
-      "contractId": "CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ",
-      "wasmBytes": 69817,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ"
+      "contractId": "CCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJHRJ",
+      "wasmBytes": 77993,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJHRJ"
     },
     "pqAccount": {
-      "contractId": "CC2DQJJKCYO6S6AVV5F3YBYN533MXGNZBEV73PPXNX4NADJ7LVREDKOA",
-      "wasmBytes": 13607,
+      "contractId": "CCDE423F3WUQYKETYMQY72XM6PJRJMQE244C75STOHWNVJNWWKJ2ORMY",
+      "wasmBytes": 21812,
       "mode": "PasskeyWithPqQDayAutoUpgrade",
-      "qdayCanaryBound": "CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ",
+      "qdayCanaryBound": "CCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJHRJ",
       "qdayLockdownActive": false,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CC2DQJJKCYO6S6AVV5F3YBYN533MXGNZBEV73PPXNX4NADJ7LVREDKOA"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CCDE423F3WUQYKETYMQY72XM6PJRJMQE244C75STOHWNVJNWWKJ2ORMY"
     }
   },
   "numsCanary": {
@@ -24,14 +24,16 @@
     "counter": 3,
     "pkHex": "7a79bb56de54baf4ccae3e341cb6b65bb440722d7f2359592d82bc42ad8d6a75",
     "stellarAddress": "GB5HTO2W3ZKLV5GMVY7DIHFWWZN3IQDSFV7SGWKZFWBLYQVNRVVHKLHR",
+    "p256Seed": "QuantumMux:NUMS:secp256r1:ShorCanary:v4:1",
+    "p256PkHex": "046154837901529189f414371d0d7935e09c53b8d3566928a1f9dde9d5ac9d9e6f694c273d99afd870e616ead06dc4230ca1556e10e3e3588a3e3132fbe37f79d4",
     "bountyStroops": "100000000"
   },
   "liveHoneypot": {
     "subId": "9999",
-    "muxedWAddress": "WDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKAAAAAAAAABHB7OYA",
+    "muxedWAddress": "WCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVIAAAAAAAAABHB5NHO",
     "balanceStroops": "250000000",
-    "publicDecoySecretKey": "SB4V6QDOXKO6FUC3XMJ6WWSUTEMEL4V64G56YIIPKLBGPSXOSTSGXNGZ",
-    "publicDecoyPublicKey": "GD7SW3GPIJNFCNISX2BHEIHL4274PARVK6HDFIJ637DO4PE3H67C52ML",
+    "publicDecoySecretKey": "SBYMYB6ZNG6JXH6PCPYHE7TY5V7YI6OMOWZSHRILMJDCGOAU56N23ZYN",
+    "publicDecoyPublicKey": "GBHFTV27PFVQLKTEFCY5XHNCKVS6U3RCTTYS5Z3ROVR7GLAX23BJAX72",
     "tripCount": 1
   },
   "merklePayroll1024": {
@@ -43,8 +45,8 @@
     "totalAmountStroops": "102400000",
     "remainingAmountStroops": "102300000",
     "claimedCount": 1,
-    "merkleRootHex": "44d24931cdc7f4c8088e2528af001a718c499b606397b3d195548b8c387be63e",
-    "expiresAt": "1800783149",
+    "merkleRootHex": "2963cfa4291f9c305f9f3a1c7d196213bd1378d3c82fc003657134927287f975",
+    "expiresAt": "1800796120",
     "bytesPerRecipient": 3.23
   },
   "subAccounts": [
@@ -52,28 +54,28 @@
       "subId": "1001",
       "label": "Institutional Treasury",
       "managed": true,
-      "muxedWAddress": "WDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKAAAAAAAAAAD5EL5O",
+      "muxedWAddress": "WCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVIAAAAAAAAAAD5GICA",
       "balanceStroops": "627600000"
     },
     {
       "subId": "1002",
       "label": "Market Making Desk",
       "managed": true,
-      "muxedWAddress": "WDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKAAAAAAAAAAD5J2OO",
+      "muxedWAddress": "WCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVIAAAAAAAAAAD5LZRA",
       "balanceStroops": "400000000"
     },
     {
       "subId": "9999",
       "label": "Live Published-Key Honeypot",
       "managed": true,
-      "muxedWAddress": "WDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKAAAAAAAAABHB7OYA",
+      "muxedWAddress": "WCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVIAAAAAAAAABHB5NHO",
       "balanceStroops": "250000000"
     },
     {
-      "subId": "17840741878853229561",
+      "subId": "14422710781950413228",
       "label": "Alice Sovereign PQ",
       "managed": false,
-      "muxedWAddress": "WDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLL54XBQ3OU6237FJUG",
+      "muxedWAddress": "WCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJSBHYMFJQWOJVQVBM",
       "balanceStroops": "150000000"
     }
   ],
@@ -87,197 +89,203 @@
     {
       "label": "Register Managed #1001 (Institutional Treasury)",
       "method": "register_managed_sub",
-      "hash": "0b2aa6f9734ce206306eb4c1f759bec4d995e866b9c092f4def87b6174cf65ef",
-      "ledger": 6433499,
-      "minResourceFeeStroops": "301302",
+      "hash": "6f107de8b97ad392b35e83dd6f168158e2e7b289c1231e89abf4c5571e92ef21",
+      "ledger": 6436096,
+      "minResourceFeeStroops": "301312",
       "txByteSize": 12152,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/0b2aa6f9734ce206306eb4c1f759bec4d995e866b9c092f4def87b6174cf65ef"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6f107de8b97ad392b35e83dd6f168158e2e7b289c1231e89abf4c5571e92ef21"
     },
     {
       "label": "Register Managed #1002 (Market Making Desk)",
       "method": "register_managed_sub",
-      "hash": "3364c28f63aaf124e212411498a551a71f1c53c5287470fc9013ce2f270aa784",
-      "ledger": 6433500,
-      "minResourceFeeStroops": "300820",
+      "hash": "575cca08307c024de912b2b1fac98156c66432e347db2ee8f66d7c18acd6e668",
+      "ledger": 6436102,
+      "minResourceFeeStroops": "300831",
       "txByteSize": 12144,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3364c28f63aaf124e212411498a551a71f1c53c5287470fc9013ce2f270aa784"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/575cca08307c024de912b2b1fac98156c66432e347db2ee8f66d7c18acd6e668"
     },
     {
       "label": "Register Managed #9999 (Live Published-Key Honeypot)",
       "method": "register_managed_sub",
-      "hash": "178a8b49ab4c6192b0d08f97b120fa1ebf4b9c920fb27ccb0a9469c449456868",
-      "ledger": 6433501,
-      "minResourceFeeStroops": "301784",
+      "hash": "1c265db5bab527d17369390457c48c06d824b6c085fa0e1b0cd63a30b16d06d4",
+      "ledger": 6436106,
+      "minResourceFeeStroops": "301794",
       "txByteSize": 12156,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/178a8b49ab4c6192b0d08f97b120fa1ebf4b9c920fb27ccb0a9469c449456868"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1c265db5bab527d17369390457c48c06d824b6c085fa0e1b0cd63a30b16d06d4"
     },
     {
       "label": "Permissionless Bit-63 Self Registration",
       "method": "register_self_pq",
-      "hash": "37de90417074e0f7627075f7ea53b791bb68aeb8f4f0d0efc2f3fe49b0c0ea19",
-      "ledger": 6433502,
-      "minResourceFeeStroops": "291872",
+      "hash": "090c8ed018cca84802d9fd3d9dd3a8c941553998156f9f85410fba85b8b93e92",
+      "ledger": 6436108,
+      "minResourceFeeStroops": "291881",
       "txByteSize": 7664,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/37de90417074e0f7627075f7ea53b791bb68aeb8f4f0d0efc2f3fe49b0c0ea19"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/090c8ed018cca84802d9fd3d9dd3a8c941553998156f9f85410fba85b8b93e92"
     },
     {
       "label": "CAP-84 W... Deposit 150 XLM -> #1001",
       "method": "deposit_muxed",
-      "hash": "eb225dcf0edb33604e8147f64370b476e404e2ad79bb79c360eaa922975c92b1",
-      "ledger": 6433503,
-      "minResourceFeeStroops": "165580",
+      "hash": "2d607a38a3b0087475c0aab3547bf266f36b01422e7d930dfd26868093bc8385",
+      "ledger": 6436109,
+      "minResourceFeeStroops": "165590",
       "txByteSize": 1916,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/eb225dcf0edb33604e8147f64370b476e404e2ad79bb79c360eaa922975c92b1"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2d607a38a3b0087475c0aab3547bf266f36b01422e7d930dfd26868093bc8385"
     },
     {
       "label": "CAP-84 W... Deposit 25 XLM -> #9999 Honeypot",
       "method": "deposit_muxed",
-      "hash": "399ddce715134baa9af8177a46172253c2e6cc5faaee72a18bbdbd864283f12c",
-      "ledger": 6433504,
-      "minResourceFeeStroops": "38353",
+      "hash": "207d91aaf715a00f1a82c498a749bc8bdca551329dda65bfafbf2df63a47f6b4",
+      "ledger": 6436110,
+      "minResourceFeeStroops": "38364",
       "txByteSize": 1916,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/399ddce715134baa9af8177a46172253c2e6cc5faaee72a18bbdbd864283f12c"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/207d91aaf715a00f1a82c498a749bc8bdca551329dda65bfafbf2df63a47f6b4"
     },
     {
       "label": "Fund Global NUMS Proof-of-Shor Bounty (10 XLM)",
       "method": "fund_qday_bounty",
-      "hash": "3b0a9db347045a8c11b7cfc21bb88d29c4ee60e7f2a069391ccf0279db2f825c",
-      "ledger": 6433505,
-      "minResourceFeeStroops": "33972",
+      "hash": "c4fff0d14281b2c47b3a5437d6a68c097d583e241f90d5ba8a1f677e92b8ec31",
+      "ledger": 6436111,
+      "minResourceFeeStroops": "33981",
       "txByteSize": 1644,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3b0a9db347045a8c11b7cfc21bb88d29c4ee60e7f2a069391ccf0279db2f825c"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c4fff0d14281b2c47b3a5437d6a68c097d583e241f90d5ba8a1f677e92b8ec31"
     },
     {
       "label": "Authorize #9999 Scoped Hot Session",
       "method": "authorize_session_pq",
-      "hash": "6a066d8480733e1fe5c444f60a53682547cfce2a7a8b23d8c6d518e77162bb17",
-      "ledger": 6433506,
-      "minResourceFeeStroops": "75549",
+      "hash": "3f1dbcebb04c0832757b2be45495c156e313b8025c9d410e2ffb395727ca7975",
+      "ledger": 6436112,
+      "minResourceFeeStroops": "75559",
       "txByteSize": 5356,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/6a066d8480733e1fe5c444f60a53682547cfce2a7a8b23d8c6d518e77162bb17"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3f1dbcebb04c0832757b2be45495c156e313b8025c9d410e2ffb395727ca7975"
     },
     {
       "label": "Arm #9999 Published-Key Breach Honeypot",
       "method": "arm_honeypot_pq",
-      "hash": "af911bfad21d718316985297a335a71bc1844db46a7f9ec25cec57e53b0f09f5",
-      "ledger": 6433507,
-      "minResourceFeeStroops": "55973",
+      "hash": "2cd77c220cf6aae5fc52f027d351c51d7116a5313194570ada92dbc71aeed560",
+      "ledger": 6436113,
+      "minResourceFeeStroops": "55983",
       "txByteSize": 5228,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/af911bfad21d718316985297a335a71bc1844db46a7f9ec25cec57e53b0f09f5"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2cd77c220cf6aae5fc52f027d351c51d7116a5313194570ada92dbc71aeed560"
     },
     {
       "label": "LIVE Published-Key Honeypot Trap (Auto-Kills Hot Session)",
       "method": "trigger_honeypot_trap",
-      "hash": "cee6f4b2acecadc18d50fb3217027310bd8eea0e404fc6d8fc89db3ea43c7fbc",
-      "ledger": 6433508,
-      "minResourceFeeStroops": "14537",
+      "hash": "495e997a29f990a758f4835987c54a9239fb2aa88835f73a9668a863c2de7f2a",
+      "ledger": 6436114,
+      "minResourceFeeStroops": "14547",
       "txByteSize": 976,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/cee6f4b2acecadc18d50fb3217027310bd8eea0e404fc6d8fc89db3ea43c7fbc"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/495e997a29f990a758f4835987c54a9239fb2aa88835f73a9668a863c2de7f2a"
     },
     {
       "label": "Commit 1,024-Recipient PQ Merkle Batch (1 Sig = 3.23 B/recipient)",
       "method": "commit_pq_merkle_batch",
-      "hash": "753d91dda57742ffdeae75f591388c753c6d10d7e11fa24f60a737a8adcb50f7",
-      "ledger": 6433512,
-      "minResourceFeeStroops": "124137",
+      "hash": "266a70ab1abbf660ce9a9df9918757b568ad250cea793f1cf0a92d06af914999",
+      "ledger": 6436119,
+      "minResourceFeeStroops": "124148",
       "txByteSize": 5692,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/753d91dda57742ffdeae75f591388c753c6d10d7e11fa24f60a737a8adcb50f7"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/266a70ab1abbf660ce9a9df9918757b568ad250cea793f1cf0a92d06af914999"
     },
     {
       "label": "Claim Leaf #0 of 1,024-Leaf Batch (Hash-Only, 0 ML-DSA Sig)",
       "method": "claim_pq_merkle_leaf",
-      "hash": "29c5da90b21456438ebc04d82c8baceddd22cab3066346794226cb88c7c1a588",
-      "ledger": 6433513,
-      "minResourceFeeStroops": "142955",
+      "hash": "dd19b2fd39c74eb16c699340426cd7acd82d095d17dfd8b0e11cd132e1a3abbf",
+      "ledger": 6436120,
+      "minResourceFeeStroops": "142966",
       "txByteSize": 1920,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/29c5da90b21456438ebc04d82c8baceddd22cab3066346794226cb88c7c1a588"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/dd19b2fd39c74eb16c699340426cd7acd82d095d17dfd8b0e11cd132e1a3abbf"
     },
     {
       "label": "Amortized Batch PQ Clearing (1 Sig -> W... Legs)",
       "method": "batch_transfer_internal_pq",
-      "hash": "98f038efa530d3c81851e5b8356c48eb55dec79806712a4f973b15ec6b7742ae",
-      "ledger": 6433514,
-      "minResourceFeeStroops": "67081",
+      "hash": "a3a44a40cc7e7e06d2ca758d3ba8f4ee37f0ac2f9be95a2cfcfa5121c6fb2f86",
+      "ledger": 6436122,
+      "minResourceFeeStroops": "67097",
       "txByteSize": 6364,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/98f038efa530d3c81851e5b8356c48eb55dec79806712a4f973b15ec6b7742ae"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/a3a44a40cc7e7e06d2ca758d3ba8f4ee37f0ac2f9be95a2cfcfa5121c6fb2f86"
     },
     {
       "label": "CAP-87 Native ML-DSA-65 Withdrawal (20 XLM)",
       "method": "withdraw_pq",
-      "hash": "18bb1face7dbfe5f6d7b64739b76febf336d40fafff9360239d9f462712bf0e6",
-      "ledger": 6433515,
-      "minResourceFeeStroops": "30414",
+      "hash": "b769835bf179272e817c64f62ac418f989a485626d74b17ce3aded473cc390d8",
+      "ledger": 6436124,
+      "minResourceFeeStroops": "30427",
       "txByteSize": 5964,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/18bb1face7dbfe5f6d7b64739b76febf336d40fafff9360239d9f462712bf0e6"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b769835bf179272e817c64f62ac418f989a485626d74b17ce3aded473cc390d8"
     },
     {
       "label": "Configure 2-of-3 PQ Guardians (3600s Timelock)",
       "method": "set_guardians_pq",
-      "hash": "b86fddd8307232eefbf9a2b13c67c974257183c96db0c4d10460970921d838cd",
-      "ledger": 6433516,
-      "minResourceFeeStroops": "63395",
+      "hash": "9b0f77e08777c025b23c490983ba896e99c221c834a03e3e5a5eb9d43b2556a9",
+      "ledger": 6436125,
+      "minResourceFeeStroops": "63404",
       "txByteSize": 5496,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b86fddd8307232eefbf9a2b13c67c974257183c96db0c4d10460970921d838cd"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9b0f77e08777c025b23c490983ba896e99c221c834a03e3e5a5eb9d43b2556a9"
     },
     {
       "label": "Authorize Scoped Ed25519 Session (Epoch 1)",
       "method": "authorize_session_pq",
-      "hash": "4bc98ea330935eca9a42ada2b8b9e5f0ea57bdee5741fd8a625da737adad4c81",
-      "ledger": 6433517,
-      "minResourceFeeStroops": "75571",
+      "hash": "7d2b3d27ca28cec8c5ed3c7fecc2a35340a5caa39943a5ee6f21dc35c0d6dd47",
+      "ledger": 6436127,
+      "minResourceFeeStroops": "75581",
       "txByteSize": 5356,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4bc98ea330935eca9a42ada2b8b9e5f0ea57bdee5741fd8a625da737adad4c81"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/7d2b3d27ca28cec8c5ed3c7fecc2a35340a5caa39943a5ee6f21dc35c0d6dd47"
     },
     {
       "label": "Scoped Ed25519 Session Spend (3 XLM)",
       "method": "spend_session_ed25519",
-      "hash": "ae1ce1e300ea72109b0d5180d682ef686de0278d1ea7de53907ba2f7f86ccb56",
-      "ledger": 6433518,
-      "minResourceFeeStroops": "24372",
+      "hash": "4c101c078baf3065c51fb81b72fe6bb086e2811d3d12c606492884ef79af7293",
+      "ledger": 6436133,
+      "minResourceFeeStroops": "24387",
       "txByteSize": 1760,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/ae1ce1e300ea72109b0d5180d682ef686de0278d1ea7de53907ba2f7f86ccb56"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/4c101c078baf3065c51fb81b72fe6bb086e2811d3d12c606492884ef79af7293"
     },
     {
       "label": "1-TX Master ML-DSA-65 Kill Switch",
       "method": "revoke_session_pq",
-      "hash": "b7b8453d07185172636701d2a89d0e3940a83ef10d6abf804e57e474a6da7562",
-      "ledger": 6433519,
-      "minResourceFeeStroops": "21819",
+      "hash": "3e9d7f582ac8a64a33d505261e6ec36ae0b08fefbb34b3c5c2e0c87bdb9a09a2",
+      "ledger": 6436134,
+      "minResourceFeeStroops": "21829",
       "txByteSize": 5180,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b7b8453d07185172636701d2a89d0e3940a83ef10d6abf804e57e474a6da7562"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3e9d7f582ac8a64a33d505261e6ec36ae0b08fefbb34b3c5c2e0c87bdb9a09a2"
     },
     {
       "label": "Fund PqAccount Smart Account (5 XLM)",
       "method": "transfer",
-      "hash": "f7756cedeea0df49756985c79f7d45b53250769e2e451d905f532326434ef15b",
-      "ledger": 6433520,
+      "hash": "bfccd2b78908bafb5dadcc814a4413a027d6c6b348e8198d99d294b8c0bfffc0",
+      "ledger": 6436135,
       "minResourceFeeStroops": "11085",
       "txByteSize": 976,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f7756cedeea0df49756985c79f7d45b53250769e2e451d905f532326434ef15b"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/bfccd2b78908bafb5dadcc814a4413a027d6c6b348e8198d99d294b8c0bfffc0"
     },
     {
       "label": "LIVE PqAccount::__check_auth (Hybrid Ed25519+ML-DSA-65 -> W...)",
       "method": "deposit_muxed",
-      "hash": "8e04d6ac3b1120a781908ca952b460f3a31360d8ef98b522a9ba175dfe75c940",
-      "ledger": 6433521,
-      "minResourceFeeStroops": "30851",
+      "hash": "b20b345764d2a27c3236b0a28b0c4f11e5b5634992531b99484f5aba90476264",
+      "ledger": 6436137,
+      "minResourceFeeStroops": "30869",
       "txByteSize": 6888,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8e04d6ac3b1120a781908ca952b460f3a31360d8ef98b522a9ba175dfe75c940"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b20b345764d2a27c3236b0a28b0c4f11e5b5634992531b99484f5aba90476264"
     },
     {
       "label": "v3.0 Bind QuantumMux NUMS Q-Day Canary + secp256r1 Passkey Auto-Lockdown to PqAccount",
       "method": "bind_qday_canary",
-      "hash": "83d81d80f50e131da8d1fa11f915c6417438d87bb918e18bdb446adf33e0c782",
-      "ledger": 6433522,
-      "minResourceFeeStroops": "40314",
+      "hash": "419b5cca67d0a6864aef0d1c54935aa1a91f9e9375de3e04e723c471daea0a39",
+      "ledger": 6436138,
+      "minResourceFeeStroops": "40324",
       "txByteSize": 5676,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/83d81d80f50e131da8d1fa11f915c6417438d87bb918e18bdb446adf33e0c782"
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/419b5cca67d0a6864aef0d1c54935aa1a91f9e9375de3e04e723c471daea0a39"
     }
   ],
   "adversarialChecks": [
     {
-      "label": "Forged Proof-of-Shor vs NUMS Canary",
+      "label": "Forged Proof-of-Shor vs Ed25519 NUMS Canary",
       "method": "prove_ed25519_broken",
+      "blocked": true,
+      "rpcError": "HostError: Error(Crypto, InvalidInput)"
+    },
+    {
+      "label": "Forged Proof-of-Shor vs NIST P-256 (secp256r1) NUMS Canary",
+      "method": "prove_secp256r1_broken",
       "blocked": true,
       "rpcError": "HostError: Error(Crypto, InvalidInput)"
     },

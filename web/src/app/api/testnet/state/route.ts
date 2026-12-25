@@ -51,12 +51,14 @@ export async function GET() {
     const xlm = DEPLOYMENT.xlmSacAddress;
     const account = await server.getAccount(DEPLOYMENT.deployerAddress);
 
-    const [solvency, stats, session1001, guardians1001, pqState, ...subResults] = await Promise.all([
+    const [solvency, stats, session1001, guardians1001, pqState, qdayStatus, pqLockdownActive, ...subResults] = await Promise.all([
       readContract(account, qmux, "audit_solvency", [Address.fromString(xlm).toScVal()]),
       readContract(account, qmux, "get_vault_stats"),
       readContract(account, qmux, "get_session", [nativeToScVal(1001n, { type: "u64" })]),
       readContract(account, qmux, "get_guardians", [nativeToScVal(1001n, { type: "u64" })]),
       readContract(account, pqAcct, "get_state"),
+      readContract(account, qmux, "get_qday_status", [Address.fromString(xlm).toScVal()]).catch(() => null),
+      readContract(account, pqAcct, "is_qday_lockdown_active").catch(() => false),
       ...DEPLOYMENT.subAccounts.map(async (sub) => {
         const sid = BigInt(sub.subId);
         const [onChain, bal] = await Promise.all([
@@ -117,8 +119,25 @@ export async function GET() {
             ),
           }
         : null,
+      dualCurveQDay: qdayStatus
+        ? {
+            ed25519Broken: Boolean(qdayStatus.qday_active),
+            p256Broken: Boolean(qdayStatus.p256_qday_active),
+            anyCurveBroken: Boolean(qdayStatus.any_curve_broken),
+            ed25519TriggeredLedger: Number(qdayStatus.triggered_ledger || 0),
+            p256TriggeredLedger: Number(qdayStatus.p256_triggered_ledger || 0),
+            ed25519CanaryHex: Buffer.from(qdayStatus.canary_pk).toString("hex"),
+            p256CanaryHex: Buffer.from(qdayStatus.p256_canary_pk).toString("hex"),
+            bountyStroops: qdayStatus.bounty_balance.toString(),
+          }
+        : null,
       pqAccountState: {
-        mode: pqState.mode === 1 ? "HybridEd25519AndPq" : "PqOnly",
+        mode:
+          pqState.mode === 2
+            ? "PasskeyWithPqQDayAutoUpgrade"
+            : pqState.mode === 1
+              ? "HybridEd25519AndPq"
+              : "PqOnly",
         allowContractDeploy: Boolean(pqState.allow_contract_deploy),
         frozen: Boolean(pqState.frozen),
         pqPkLength: pqState.pq_pk.length,
@@ -126,6 +145,9 @@ export async function GET() {
         ed25519PkHex: pqState.ed25519_pk
           ? Buffer.from(pqState.ed25519_pk).toString("hex")
           : null,
+        hasPasskeyP256: Boolean(pqState.passkey_p256_pk),
+        qdayCanaryContract: pqState.qday_canary_contract ? String(pqState.qday_canary_contract) : null,
+        qdayLockdownActive: Boolean(pqLockdownActive),
       },
       subAccounts: subResults,
     };

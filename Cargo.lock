@@ -1390,6 +1390,7 @@ version = "1.0.0"
 dependencies = [
  "ed25519-dalek",
  "fips204",
+ "p256",
  "soroban-sdk",
 ]
 

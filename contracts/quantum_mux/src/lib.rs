@@ -22,6 +22,17 @@ pub const NUMS_QDAY_CANARY_PK: [u8; 32] = [
     0x7a, 0x79, 0xbb, 0x56, 0xde, 0x54, 0xba, 0xf4, 0xcc, 0xae, 0x3e, 0x34, 0x1c, 0xb6, 0xb6, 0x5b,
     0xb4, 0x40, 0x72, 0x2d, 0x7f, 0x23, 0x59, 0x59, 0x2d, 0x82, 0xbc, 0x42, 0xad, 0x8d, 0x6a, 0x75,
 ];
+/// v4.0 Verifiably backdoor-free Nothing-Up-My-Sleeve (NUMS) NIST P-256 (`secp256r1`) uncompressed point:
+/// `x = SHA-256("QuantumMux:NUMS:secp256r1:ShorCanary:v4:1")`, `y = sqrt(x^3 - 3x + b) mod p` (`0x04 || x || y`).
+/// No human knows its discrete logarithm; producing a valid CAP-51 ECDSA-P256 signature for this point
+/// mathematically proves NIST P-256 (Passkeys / WebAuthn / Apple Enclave) has fallen to Shor's algorithm!
+pub const NUMS_P256_QDAY_CANARY_PK: [u8; 65] = [
+    0x04, 0x61, 0x54, 0x83, 0x79, 0x01, 0x52, 0x91, 0x89, 0xf4, 0x14, 0x37, 0x1d, 0x0d, 0x79, 0x35,
+    0xe0, 0x9c, 0x53, 0xb8, 0xd3, 0x56, 0x69, 0x28, 0xa1, 0xf9, 0xdd, 0xe9, 0xd5, 0xac, 0x9d, 0x9e,
+    0x6f, 0x69, 0x4c, 0x27, 0x3d, 0x99, 0xaf, 0xd8, 0x70, 0xe6, 0x16, 0xea, 0xd0, 0x6d, 0xc4, 0x23,
+    0x0c, 0xa1, 0x55, 0x6e, 0x10, 0xe3, 0xe3, 0x58, 0x8a, 0x3e, 0x31, 0x32, 0xfb, 0xe3, 0x7f, 0x79,
+    0xd4,
+];
 /// Bit 63 partitions the 64-bit CAP-84 `W...` sub-account namespace:
 /// - `[1, 2^63 - 1]`: institutional managed sub-accounts (admin + owner dual ML-DSA-65)
 /// - `[2^63, 2^64 - 1]`: permissionless self-derived PQ sub-accounts (`sha256(pq_pk)[0..8] | (1 << 63)`)
@@ -176,13 +187,17 @@ pub struct VaultStats {
     pub total_session_spends: u64,
 }
 
-/// Global Zero-Oracle Proof-of-Shor Circuit Breaker status.
+/// Global Dual-Curve Zero-Oracle Proof-of-Shor Circuit Breaker status (Ed25519 + NIST P-256).
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QDayStatus {
     pub canary_pk: BytesN<32>,
     pub qday_active: bool,
     pub triggered_ledger: u32,
+    pub p256_canary_pk: BytesN<65>,
+    pub p256_qday_active: bool,
+    pub p256_triggered_ledger: u32,
+    pub any_curve_broken: bool,
     pub bounty_balance: i128,
 }
 
@@ -234,6 +249,8 @@ enum DataKey {
     AttributedRef(BytesN<32>),
     GlobalQDayMode,
     QDayTriggeredLedger,
+    P256QDayMode,
+    P256QDayTriggeredLedger,
     QDayBounty(Address),
     Honeypot(u64),
     MerkleBatchCount,
@@ -1098,6 +1115,13 @@ fn is_global_qday_active(env: &Env) -> bool {
         .unwrap_or(false)
 }
 
+fn is_p256_qday_mode_active(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::P256QDayMode)
+        .unwrap_or(false)
+}
+
 fn read_canary_pk(env: &Env) -> BytesN<32> {
     #[cfg(test)]
     if let Some(pk) = env
@@ -1108,6 +1132,18 @@ fn read_canary_pk(env: &Env) -> BytesN<32> {
         return pk;
     }
     BytesN::from_array(env, &NUMS_QDAY_CANARY_PK)
+}
+
+fn read_p256_canary_pk(env: &Env) -> BytesN<65> {
+    #[cfg(test)]
+    if let Some(pk) = env
+        .storage()
+        .instance()
+        .get::<_, BytesN<65>>(&soroban_sdk::symbol_short!("TP256"))
+    {
+        return pk;
+    }
+    BytesN::from_array(env, &NUMS_P256_QDAY_CANARY_PK)
 }
 
 fn bump_persistent(env: &Env, key: &DataKey) {
@@ -1185,6 +1221,13 @@ fn mark_leaf_claimed(env: &Env, batch_id: u64, leaf_index: u32) {
 fn build_qday_proof_payload(env: &Env, bounty_recipient: &Address) -> Bytes {
     // Binds bounty_recipient to prevent mempool front-running of a Proof-of-Shor submission.
     let mut msg = init_domain_payload(env, b"QMUX:V3:QDAY_SHOR_PROOF:");
+    append_len_prefixed(&mut msg, &bounty_recipient.to_xdr(env));
+    msg
+}
+
+fn build_p256_qday_proof_payload(env: &Env, bounty_recipient: &Address) -> Bytes {
+    // Domain-separated P-256 Proof-of-Shor payload bound to bounty_recipient.
+    let mut msg = init_domain_payload(env, b"QMUX:V4:P256_QDAY_SHOR_PROOF:");
     append_len_prefixed(&mut msg, &bounty_recipient.to_xdr(env));
     msg
 }
@@ -2884,6 +2927,13 @@ impl QuantumMux {
             .set(&soroban_sdk::symbol_short!("TCAN"), &canary_pk);
     }
 
+    #[cfg(test)]
+    pub fn set_test_p256_canary_pk(env: Env, canary_pk: BytesN<65>) {
+        env.storage()
+            .instance()
+            .set(&soroban_sdk::symbol_short!("TP256"), &canary_pk);
+    }
+
     /// Funds the on-chain Proof-of-Shor white-hat bounty pool (exact solvency preserved).
     pub fn fund_qday_bounty(
         env: Env,
@@ -2986,27 +3036,113 @@ impl QuantumMux {
         Ok(bounty)
     }
 
+    /// v4.0 Permissionless Dual-Curve Proof-of-Shor Circuit Breaker (NIST P-256 / secp256r1):
+    /// Submitting a valid CAP-51 ECDSA-P256 signature for the provably unowned NUMS P-256 canary
+    /// mathematically proves NIST P-256 (WebAuthn / Passkeys / Apple Enclave) has fallen —
+    /// atomically killing Passkey fast-paths across linked `PqAccount` smart accounts and paying
+    /// the remaining Shor white-hat bounty to `bounty_recipient`.
+    pub fn prove_secp256r1_broken(
+        env: Env,
+        token: Address,
+        bounty_recipient: Address,
+        p256_sig: BytesN<64>,
+    ) -> Result<i128, VaultError> {
+        bump_instance(&env);
+        if is_p256_qday_mode_active(&env) {
+            return Err(VaultError::QDayAlreadyTriggered);
+        }
+        let vault_addr = env.current_contract_address();
+        if bounty_recipient == vault_addr {
+            return Err(VaultError::SelfTransferNotAllowed);
+        }
+        let canary_pk = read_p256_canary_pk(&env);
+        let payload = build_p256_qday_proof_payload(&env, &bounty_recipient);
+        let msg_hash = env.crypto().sha256(&payload);
+        // Native Stellar CAP-51 secp256r1 verification — panics on any forged signature.
+        env.crypto().secp256r1_verify(&canary_pk, &msg_hash, &p256_sig);
+
+        let ledger_seq = env.ledger().sequence();
+        env.storage().instance().set(&DataKey::P256QDayMode, &true);
+        env.storage()
+            .instance()
+            .set(&DataKey::P256QDayTriggeredLedger, &ledger_seq);
+
+        let bounty = read_qday_bounty(&env, &token);
+        if bounty > 0 {
+            let new_total = read_total_accounted(&env, &token)
+                .checked_sub(bounty)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            write_qday_bounty(&env, &token, 0);
+            write_total_accounted(&env, &token, new_total);
+
+            let tc = token::Client::new(&env, &token);
+            let bal_before = tc.balance(&vault_addr);
+            tc.transfer(&vault_addr, &bounty_recipient, &bounty);
+            let bal_after = tc.balance(&vault_addr);
+            let delta = bal_before
+                .checked_sub(bal_after)
+                .ok_or(VaultError::ArithmeticOverflow)?;
+            if delta != bounty || bal_after < new_total {
+                return Err(VaultError::CustodyDeltaMismatch);
+            }
+        }
+
+        GlobalQDayTriggered {
+            token,
+            bounty_recipient,
+            bounty_paid: bounty,
+            ledger_sequence: ledger_seq,
+        }
+        .publish(&env);
+        Ok(bounty)
+    }
+
     pub fn get_qday_status(env: Env, token: Address) -> QDayStatus {
+        let ed_broken = is_global_qday_active(&env);
+        let p256_broken = is_p256_qday_mode_active(&env);
         QDayStatus {
             canary_pk: read_canary_pk(&env),
-            qday_active: is_global_qday_active(&env),
+            qday_active: ed_broken,
             triggered_ledger: env
                 .storage()
                 .instance()
                 .get(&DataKey::QDayTriggeredLedger)
                 .unwrap_or(0),
+            p256_canary_pk: read_p256_canary_pk(&env),
+            p256_qday_active: p256_broken,
+            p256_triggered_ledger: env
+                .storage()
+                .instance()
+                .get(&DataKey::P256QDayTriggeredLedger)
+                .unwrap_or(0),
+            any_curve_broken: ed_broken || p256_broken,
             bounty_balance: read_qday_bounty(&env, &token),
         }
     }
 
-    /// Lightweight zero-arg read-only Q-Day Canary oracle for `PqAccount::__check_auth`
-    /// and downstream Soroban protocols to autonomously trigger Post-Quantum Lockdown!
+    /// Lightweight zero-arg read-only Dual-Curve Q-Day Canary oracle for `PqAccount::__check_auth`:
+    /// returns true if EITHER Curve25519 (Ed25519) OR NIST P-256 (secp256r1) has been broken!
     pub fn is_qday_active(env: Env) -> bool {
+        is_global_qday_active(&env) || is_p256_qday_mode_active(&env)
+    }
+
+    /// Curve-specific Q-Day oracle: returns true strictly when Ed25519 (Curve25519) is broken.
+    pub fn is_ed25519_qday_active(env: Env) -> bool {
         is_global_qday_active(&env)
+    }
+
+    /// Curve-specific Q-Day oracle: returns true strictly when NIST P-256 (secp256r1) is broken.
+    pub fn is_p256_qday_active(env: Env) -> bool {
+        is_p256_qday_mode_active(&env)
     }
 
     pub fn preview_qday_proof_msg(env: Env, bounty_recipient: Address) -> Bytes {
         build_qday_proof_payload(&env, &bounty_recipient)
+    }
+
+    pub fn preview_p256_qday_proof_hash(env: Env, bounty_recipient: Address) -> BytesN<32> {
+        let payload = build_p256_qday_proof_payload(&env, &bounty_recipient);
+        env.crypto().sha256(&payload).into()
     }
 
     // -------------------------------------------------------------------------

@@ -346,7 +346,7 @@ async function main() {
   await ensureDeployerFunded(deployer);
 
   // Build pq_account wasm if missing
-  const pqWasm = path.join(ROOT, "target/wasm32v1-none/release/pq_account.wasm");
+  const pqWasm = path.join(ROOT, "target/wasm32v1-none/release/pq_account.optimized.wasm");
   if (!fs.existsSync(pqWasm)) {
     execFileSync(STELLAR_BIN, ["contract", "build", "--package", "pq_account", "--optimize"], { cwd: ROOT, stdio: "inherit" });
   }
@@ -367,15 +367,15 @@ async function main() {
   const honeypotDecoyKp = Keypair.random();
   const accountEdKp = Keypair.random();
 
-  console.log("Deploying QuantumMux v3.0...");
-  const vaultId = deployContractCli("target/wasm32v1-none/release/quantum_mux.wasm", [
+  console.log("Deploying QuantumMux v4.0...");
+  const vaultId = deployContractCli("target/wasm32v1-none/release/quantum_mux.optimized.wasm", [
     "--admin_pq_pk",
     Buffer.from(adminPq.publicKey).toString("hex"),
   ]);
-  console.log("QuantumMux v3.0 Contract ID:", vaultId);
+  console.log("QuantumMux v4.0 Contract ID:", vaultId);
 
   console.log("Deploying PqAccount...");
-  const pqAccountId = deployContractCli("target/wasm32v1-none/release/pq_account.wasm", [
+  const pqAccountId = deployContractCli("target/wasm32v1-none/release/pq_account.optimized.wasm", [
     "--mode",
     "1",
     "--pq_pk",
@@ -608,7 +608,10 @@ async function main() {
   const adversarial = [];
   adversarial.push(await expectSimFailure(deployer, vaultId, "prove_ed25519_broken", [
     addrScVal(XLM_SAC), addrScVal(deployer.publicKey()), bytesScVal(Buffer.alloc(64, 0x42)),
-  ], "Forged Proof-of-Shor vs NUMS Canary"));
+  ], "Forged Proof-of-Shor vs Ed25519 NUMS Canary"));
+  adversarial.push(await expectSimFailure(deployer, vaultId, "prove_secp256r1_broken", [
+    addrScVal(XLM_SAC), addrScVal(deployer.publicKey()), bytesScVal(Buffer.alloc(64, 0x43)),
+  ], "Forged Proof-of-Shor vs NIST P-256 (secp256r1) NUMS Canary"));
   adversarial.push(await expectSimFailure(deployer, vaultId, "claim_pq_merkle_leaf", [
     u64ScVal(1), u32ScVal(0), addrScVal(recipient0), i128ScVal(PAYROLL_LEAF_AMOUNT),
     xdr.ScVal.scvVec(proof0.map((b) => bytesScVal(b))),
@@ -642,7 +645,7 @@ async function main() {
   }
 
   const manifest = {
-    version: "v3.0",
+    version: "v4.0",
     deployedAt: new Date().toISOString(),
     network: "Stellar Protocol 30 Testnet",
     rpcUrl: RPC_URL,
@@ -650,7 +653,7 @@ async function main() {
     contracts: {
       quantumMux: {
         contractId: vaultId,
-        wasmBytes: fs.statSync(path.join(ROOT, "target/wasm32v1-none/release/quantum_mux.wasm")).size,
+        wasmBytes: fs.statSync(path.join(ROOT, "target/wasm32v1-none/release/quantum_mux.optimized.wasm")).size,
         explorerUrl: `https://stellar.expert/explorer/testnet/contract/${vaultId}`,
       },
       pqAccount: {
@@ -667,6 +670,8 @@ async function main() {
       counter: 3,
       pkHex: NUMS_CANARY_HEX,
       stellarAddress: NUMS_CANARY_G,
+      p256Seed: "QuantumMux:NUMS:secp256r1:ShorCanary:v4:1",
+      p256PkHex: Buffer.from(qdayStatus.p256_canary_pk).toString("hex"),
       bountyStroops: qdayStatus.bounty_balance.toString(),
     },
     liveHoneypot: {

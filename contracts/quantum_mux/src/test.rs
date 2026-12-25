@@ -875,3 +875,74 @@ fn test_v30_merkle_pq_clearing_claim_double_claim_tamper_and_expiry_reclaim() {
     assert_eq!(sol.live_balance, sol.total_accounted);
     assert_eq!(sol.live_balance, 375_000_000);
 }
+
+#[test]
+fn test_v40_dual_curve_p256_shor_canary_and_solvency() {
+    use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature as P256Sig, SigningKey as P256Sk};
+
+    let (env, _vault_id, client, _admin_sk, xlm, _usdc, depositor) = setup_env();
+    let whitehat = Address::generate(&env);
+
+    // Fund 15 XLM into the Dual-Curve Proof-of-Shor Bounty Pool
+    let bounty_after_fund = client.fund_qday_bounty(&depositor, &xlm, &150_000_000);
+    assert_eq!(bounty_after_fund, 150_000_000);
+
+    // Verify default NUMS P-256 point starts with uncompressed 0x04 prefix & both curves inactive
+    let st0 = client.get_qday_status(&xlm);
+    assert_eq!(st0.p256_canary_pk.to_array()[0], 0x04);
+    assert!(!st0.qday_active);
+    assert!(!st0.p256_qday_active);
+    assert!(!st0.any_curve_broken);
+    assert!(!client.is_qday_active());
+    assert!(!client.is_ed25519_qday_active());
+    assert!(!client.is_p256_qday_active());
+
+    // Bind test P-256 key to simulate a CRQC breaking NIST P-256 (Passkeys) BEFORE Ed25519!
+    let p256_sk = P256Sk::from_slice(&[0x42u8; 32]).expect("p256 sk");
+    let uncompressed = p256_sk.verifying_key().to_encoded_point(false);
+    let mut pk_arr = [0u8; 65];
+    pk_arr.copy_from_slice(uncompressed.as_bytes());
+    client.set_test_p256_canary_pk(&BytesN::from_array(&env, &pk_arr));
+
+    let msg_hash = client.preview_p256_qday_proof_hash(&whitehat);
+    let sig: P256Sig = p256_sk
+        .sign_prehash(&msg_hash.to_array())
+        .expect("sign p256");
+    let norm = sig.normalize_s().unwrap_or(sig);
+    let mut sig_arr = [0u8; 64];
+    sig_arr.copy_from_slice(&norm.to_bytes());
+
+    let paid = client.prove_secp256r1_broken(&xlm, &whitehat, &BytesN::from_array(&env, &sig_arr));
+    assert_eq!(paid, 150_000_000);
+
+    // Independent dual-curve tracking: P-256 is broken, Ed25519 is still intact, global Q-Day is ACTIVE!
+    assert!(!client.is_ed25519_qday_active());
+    assert!(client.is_p256_qday_active());
+    assert!(client.is_qday_active());
+
+    let st1 = client.get_qday_status(&xlm);
+    assert!(!st1.qday_active);
+    assert!(st1.p256_qday_active);
+    assert!(st1.any_curve_broken);
+    assert_eq!(st1.bounty_balance, 0);
+
+    // Replay of P-256 Shor proof MUST be rejected
+    assert_eq!(
+        client.try_prove_secp256r1_broken(&xlm, &whitehat, &BytesN::from_array(&env, &sig_arr)),
+        Err(Ok(VaultError::QDayAlreadyTriggered))
+    );
+
+    // Exact 0-stroop solvency preserved after bounty payout
+    let sol = client.audit_solvency(&xlm);
+    assert!(sol.is_solvent);
+    assert_eq!(sol.live_balance, sol.total_accounted);
+}
+
+#[test]
+#[should_panic]
+fn test_v40_forged_p256_shor_proof_panics() {
+    let (env, _vault_id, client, _admin_sk, xlm, _usdc, _depositor) = setup_env();
+    let attacker = Address::generate(&env);
+    let fake_sig = BytesN::from_array(&env, &[0x22u8; 64]);
+    client.prove_secp256r1_broken(&xlm, &attacker, &fake_sig);
+}

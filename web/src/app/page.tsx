@@ -171,7 +171,7 @@ export default function HomePage() {
             </span>
             <span className="text-sm font-semibold tracking-tight text-white">QuantumMux</span>
             <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 xl:inline-block">
-              v3.0
+              v4.0 · DUAL-CURVE
             </span>
           </button>
 
@@ -247,7 +247,7 @@ export default function HomePage() {
             <div className="relative mx-auto max-w-6xl px-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-3.5 py-1 text-xs text-rose-200">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 animate-pulse" />
-                <span>QuantumMux v3.0 · Live Published-Key Honeypot + Zero-Oracle Proof-of-Shor + 1,024× PQ Clearing</span>
+                <span>QuantumMux v4.0 · Dual-Curve NUMS Proof-of-Shor (Ed25519 + P-256) + Live Honeypot + 1,024× PQ Clearing</span>
               </div>
 
               <h1 className="mt-8 max-w-5xl text-5xl font-medium leading-[0.98] tracking-[-0.045em] text-white sm:text-7xl lg:text-[74px]">
@@ -260,8 +260,9 @@ export default function HomePage() {
                 Unlike Bitcoin or Ethereum, every Stellar <code className="text-white">G...</code> address{" "}
                 <strong className="font-medium text-white">IS</strong> its raw 32-byte Ed25519 public key — exposing{" "}
                 <strong className="font-medium text-rose-300">4.04B XLM</strong> in SDF&apos;s own Mainnet fund from Day 0.
-                QuantumMux v3.0 turns leaked keys into on-chain traps, locks a provably backdoor-free NUMS Proof-of-Shor
-                circuit breaker, and compresses <strong className="font-medium text-emerald-300">1,024 PQ payouts into 1 signature (3.23 B/recipient)</strong>.
+                QuantumMux v4.0 locks a <strong className="font-medium text-sky-300">Dual-Curve NUMS Proof-of-Shor Oracle (Ed25519 + NIST P-256)</strong> wired
+                into <code className="text-white">PqAccount::__check_auth</code> for zero-migration Q-Day auto-lockdown, turns leaked keys into on-chain traps,
+                and compresses <strong className="font-medium text-emerald-300">1,024 PQ payouts into 1 signature (3.23 B/recipient)</strong>.
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-3.5">
@@ -310,9 +311,43 @@ export default function HomePage() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Rust Security Tests</div>
+                  <div className="text-xs text-slate-400">Rust Tests / Attack Lab</div>
                   <div className="tabular-nums mt-2 text-2xl font-medium tracking-tight text-white sm:text-3xl">
-                    19 / 19 <span className="text-sm text-emerald-400">PASS</span>
+                    24 / 24 <span className="text-sm text-emerald-400">PASS</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live v4.0 Dual-Curve NUMS Proof-of-Shor & PqAccount Auto-Lockdown Strip */}
+              <div className="mt-8 grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] p-4">
+                  <div className="mono text-[10px] uppercase tracking-wider text-sky-300">Dual-Curve NUMS Shor Canary #1 (Curve25519)</div>
+                  <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
+                    <span>Ed25519 Zero-Trapdoor Point</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">INTACT</span>
+                  </div>
+                  <div className="mt-1.5 text-xs text-slate-400">
+                    Breaking <span className="mono text-slate-200">7a79bb56…6a75</span> pays 10 XLM &amp; kills ALL Ed25519 sessions across 2^64 W-accounts.
+                  </div>
+                </div>
+                <div className="rounded-xl border border-indigo-400/25 bg-indigo-500/[0.06] p-4">
+                  <div className="mono text-[10px] uppercase tracking-wider text-indigo-300">Dual-Curve NUMS Shor Canary #2 (NIST P-256)</div>
+                  <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
+                    <span>secp256r1 Passkey Canary</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">INTACT</span>
+                  </div>
+                  <div className="mt-1.5 text-xs text-slate-400">
+                    Breaking <span className="mono text-slate-200">04615483…79d4</span> kills CAP-51 Passkeys BEFORE Ed25519 falls — pure ML-DSA-65 survives!
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4">
+                  <div className="mono text-[10px] uppercase tracking-wider text-emerald-300">PqAccount (__check_auth) Auto-Lockdown</div>
+                  <div className="mt-1.5 flex items-center justify-between text-sm font-medium text-white">
+                    <span>{pqAccount.mode}</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 mono text-[11px] text-emerald-200">ARMED</span>
+                  </div>
+                  <div className="mt-1.5 text-xs text-slate-400">
+                    Read-only cross-contract query to <span className="mono text-slate-200">{DEPLOYMENT.contracts.quantumMux.contractId.slice(0, 8)}…</span> — 0 migration TXs on Q-Day.
                   </div>
                 </div>
               </div>

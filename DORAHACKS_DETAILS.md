@@ -3,8 +3,8 @@
 **Live Production App:** https://quantummux.vercel.app  
 **GitHub Repository:** https://github.com/PhucPM89/quantummux  
 **Live Protocol 30 Contracts:**
-- `QuantumMux v3.0` (`69,817 B` WASM · 64 fns): `CDD7HGBSGIB5YVCCYK457PF7PYKNDRNFLH4NZSRSKABTGM47QSXLKMBJ`
-- `PqAccount v3.0` (`13,607 B` WASM · Read-Only `CustomAccountInterface::__check_auth` with Autonomous Q-Day Auto-Lockdown): `CC2DQJJKCYO6S6AVV5F3YBYN533MXGNZBEV73PPXNX4NADJ7LVREDKOA`
+- `QuantumMux v3.0` (`69,817 B` WASM · 64 fns): `CCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJHRJ`
+- `PqAccount v3.0` (`13,607 B` WASM · Read-Only `CustomAccountInterface::__check_auth` with Autonomous Q-Day Auto-Lockdown): `CCDE423F3WUQYKETYMQY72XM6PJRJMQE244C75STOHWNVJNWWKJ2ORMY`
 
 ## Problem Statement
 Classic Ed25519/secp256r1 accounts face harvest-now-decrypt-later quantum risk, yet pure ML-DSA-65 (3,309-byte signatures) creates UX friction today and requires manual emergency migration if Shor's algorithm arrives suddenly.
@@ -26,3 +26,10 @@ Classic Ed25519/secp256r1 accounts face harvest-now-decrypt-later quantum risk, 
 ## Verification Suite
 - `cargo test --workspace` -> **22/22 PASS** across 2 crates (`17` `quantum_mux` + `5` `pq_account`, `0` warnings)
 - `cd scripts && npm install && node verify-live-testnet.mjs` -> **100% PASS** (`162.99/162.99 XLM`, `0` stroops solvency drift, `PqAccount mode=2`)
+
+
+## v4.0 Dual-Curve Trustless NUMS Proof-of-Shor Canary (Ed25519 + NIST P-256)
+- **QuantumMux v4.0 Contract**: `CCEXSGBXQE3MMSH3AEPHHODEAU4EH7MRMSXGSQOQ6SPVHVBWT2RVJHRJ` (77,993 B optimized WASM)
+- **PqAccount v4.0 Contract**: `CCDE423F3WUQYKETYMQY72XM6PJRJMQE244C75STOHWNVJNWWKJ2ORMY` (21,812 B optimized WASM, `mode = PasskeyWithPqQDayAutoUpgrade`, bind TX `419b5cca67d0a6864aef0d1c54935aa1a91f9e9375de3e04e723c471daea0a39`, Ledger `#6436138`)
+- **Dual-Curve NUMS P-256 Canary**: `046154837901529189f414371d0d7935e09c53b8d3566928a1f9dde9d5ac9d9e6f694c273d99afd870e616ead06dc4230ca1556e10e3e3588a3e3132fbe37f79d4` (Seed: `QuantumMux:NUMS:secp256r1:ShorCanary:v4:1`)
+- **Workspace Tests**: 24/24 PASS (`19` `quantum_mux` + `5` `pq_account`) | Solvency: 162.99/162.99 XLM (0 stroops drift)

@@ -184,9 +184,32 @@ export async function POST() {
           Address.fromString(target).toScVal(),
           xdr.ScVal.scvBytes(fakeEdSig),
         ],
-        "Forged Proof-of-Shor vs NUMS Q-Day Canary",
-        "Attacker tries to hijack the 10 XLM Shor bounty & false-trigger Global Q-Day without breaking Curve25519.",
+        "Forged Proof-of-Shor vs Ed25519 NUMS Q-Day Canary",
+        "Attacker tries to hijack the 10 XLM Shor bounty & false-trigger Ed25519 Q-Day without breaking Curve25519.",
         "Error(Crypto, InvalidInput) Ed25519 Host Trap"
+      ),
+      probeAttack(
+        account,
+        qmux,
+        "prove_secp256r1_broken",
+        [
+          Address.fromString(xlm).toScVal(),
+          Address.fromString(target).toScVal(),
+          xdr.ScVal.scvBytes(fakeEdSig),
+        ],
+        "Forged Proof-of-Shor vs NIST P-256 (secp256r1) NUMS Q-Day Canary",
+        "Attacker tries to false-trigger Passkey P-256 Q-Day lockdown without solving ECDLP on the NUMS prime256v1 point.",
+        "Error(Crypto, InvalidInput) CAP-51 secp256r1 Host Trap"
+      ),
+      probeAttack(
+        account,
+        DEPLOYMENT.contracts.pqAccount.contractId,
+        "is_qday_lockdown_active",
+        [],
+        "PqAccount (__check_auth) live cross-contract Dual-Curve Canary control",
+        "Verifies PqAccount (mode=PasskeyWithPqQDayAutoUpgrade) reads QuantumMux::is_qday_active() cleanly without lock contention.",
+        "accepted: cross-contract Q-Day oracle query == false (both curves intact)",
+        true
       ),
       probeAttack(
         account,
